@@ -51,6 +51,7 @@ func ybUpgradeReq(name string, typ opsapi.YugabyteDBOpsRequestType, phase opsapi
 		r.Spec.FinalizeUpgrade = &opsapi.FinalizeUpgradeSpec{}
 	case opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade:
 		r.Spec.RollbackUpgrade = &opsapi.RollbackUpgradeSpec{}
+		r.Spec.Apply = opsapi.ApplyOptionAlways
 	}
 	return r
 }
@@ -106,6 +107,15 @@ func TestYugabyteDBOpsFinalizeAndRollback(t *testing.T) {
 			name: "rollback while finalize is pending", db: ybPendingFinalizeDB(), other: other(opsapi.YugabyteDBOpsRequestTypeFinalizeUpgrade, ""),
 			req: ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade, ""), want: "only one upgrade related request",
 		},
+		{
+			name: "rollback with the default apply", db: ybPendingFinalizeDB(),
+			req: func() *opsapi.YugabyteDBOpsRequest {
+				r := ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade, "")
+				r.Spec.Apply = ""
+				return r
+			}(), want: `spec.apply must be "Always"`,
+		},
+		{name: "rollback", db: ybPendingFinalizeDB(), req: ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade, "")},
 		{name: "other database", db: ybPendingFinalizeDB(), other: func() *opsapi.YugabyteDBOpsRequest {
 			r := other(opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade, opsapi.OpsRequestPhaseProgressing)
 			r.Spec.DatabaseRef.Name = "another"

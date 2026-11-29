@@ -325,6 +325,13 @@ func (w *YugabyteDBOpsRequestCustomWebhook) validateFinalizeOrRollback(ctx conte
 		case kubedb.YugabyteDBUpgradeStateFinalizing, kubedb.YugabyteDBUpgradeStateFinalized:
 			return errors.New("the upgrade was already finalized and can not be rolled back: create a FinalizeUpgrade request to finish it")
 		}
+		// A rollback is most needed when the new version does not run well, and then the database is not Ready:
+		// the default IfReady would keep the request Pending without a word. The rollback checks itself that
+		// every server is ALIVE before it changes anything, which is stricter than Ready.
+		if req.Spec.Apply != opsapi.ApplyOptionAlways {
+			return fmt.Errorf("spec.apply must be %q for a RollbackUpgrade request; the default %q waits for the database to be Ready, which a universe whose new version does not run well never is. The rollback checks itself that every server is ALIVE",
+				opsapi.ApplyOptionAlways, opsapi.ApplyOptionIfReady)
+		}
 	}
 	return w.validateOneUpgradeAtATime(ctx, db, req)
 }
