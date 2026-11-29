@@ -37,6 +37,14 @@ import (
 func ybPendingFinalizeDB() *dbapi.YugabyteDB {
 	db := ybOpsDB(nil, false)
 	db.Status.Conditions = []kmapi.Condition{{Type: kubedb.YugabyteDBUpgradePendingFinalizeCondition, Status: metav1.ConditionTrue}}
+	db.Annotations = map[string]string{kubedb.YugabyteDBUpgradeStateAnnotation: kubedb.YugabyteDBUpgradeStatePendingFinalize}
+	return db
+}
+
+// ybUpgradeInProgressDB is a database whose UpdateVersion started and has not finished (or failed).
+func ybUpgradeInProgressDB() *dbapi.YugabyteDB {
+	db := ybPendingFinalizeDB()
+	db.Annotations[kubedb.YugabyteDBUpgradeStateAnnotation] = kubedb.YugabyteDBUpgradeStateInProgress
 	return db
 }
 
@@ -116,6 +124,19 @@ func TestYugabyteDBOpsFinalizeAndRollback(t *testing.T) {
 			}(), want: `spec.apply must be "Always"`,
 		},
 		{name: "rollback", db: ybPendingFinalizeDB(), req: ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade, "")},
+		{
+			name: "finalize while the update version has not finished", db: ybUpgradeInProgressDB(),
+			req: ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeFinalizeUpgrade, ""), want: "has not finished",
+		},
+		{name: "rollback of a failed update version", db: ybUpgradeInProgressDB(), req: ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade, "")},
+		{
+			name: "update version after a failed one", db: ybUpgradeInProgressDB(),
+			req: ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeUpdateVersion, ""), want: "send a RollbackUpgrade",
+		},
+		{
+			name: "rollback next to a running update version", db: ybUpgradeInProgressDB(), other: other(opsapi.YugabyteDBOpsRequestTypeUpdateVersion, opsapi.OpsRequestPhaseProgressing),
+			req: ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade, ""), want: "only one upgrade related request",
+		},
 		{name: "other database", db: ybPendingFinalizeDB(), other: func() *opsapi.YugabyteDBOpsRequest {
 			r := other(opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade, opsapi.OpsRequestPhaseProgressing)
 			r.Spec.DatabaseRef.Name = "another"

@@ -96,6 +96,10 @@ func (w *YugabyteDBOpsRequestCustomWebhook) ValidateUpdate(ctx context.Context, 
 		return warnings, err
 	}
 	if isOpsReqCompleted(req.Status.Phase) && !isOpsReqCompleted(oldReq.Status.Phase) { // just completed
+		// A dry run must have no side effect (the webhook is registered with sideEffects None).
+		if ar, err := admission.RequestFromContext(ctx); err == nil && ar.DryRun != nil && *ar.DryRun {
+			return warnings, nil
+		}
 		var db dbapi.YugabyteDB
 		if err := w.DefaultClient.Get(ctx, types.NamespacedName{Name: req.Spec.DatabaseRef.Name, Namespace: req.Namespace}, &db); err != nil {
 			return warnings, err
@@ -292,8 +296,17 @@ func (w *YugabyteDBOpsRequestCustomWebhook) validateOneUpgradeAtATime(ctx contex
 	if !yugabyteDBOpsPending(req) {
 		return nil
 	}
-	pendingFinalize := kmc.IsConditionTrue(db.Status.Conditions, kubedb.YugabyteDBUpgradePendingFinalizeCondition)
-	if req.Spec.Type == opsapi.YugabyteDBOpsRequestTypeUpdateVersion && pendingFinalize {
+	// The condition is True from the start of an UpdateVersion (state InProgress) until the upgrade is finalized or
+	// rolled back; only the state PendingFinalize means the UpdateVersion is done with the pods.
+	openUpgrade := kmc.IsConditionTrue(db.Status.Conditions, kubedb.YugabyteDBUpgradePendingFinalizeCondition)
+	pendingFinalize := openUpgrade && db.Annotations[kubedb.YugabyteDBUpgradeStateAnnotation] == kubedb.YugabyteDBUpgradeStatePendingFinalize
+	if req.Spec.Type == opsapi.YugabyteDBOpsRequestTypeUpdateVersion && openUpgrade {
+		switch db.Annotations[kubedb.YugabyteDBUpgradeStateAnnotation] {
+		case kubedb.YugabyteDBUpgradeStateInProgress:
+			return errors.New("an earlier UpdateVersion of this database has not finished (upgrade state InProgress): wait for it, or send a RollbackUpgrade request if it failed")
+		case kubedb.YugabyteDBUpgradeStateFinalizing, kubedb.YugabyteDBUpgradeStateFinalized:
+			return errors.New("an earlier upgrade of this database stopped after finalize_upgrade started: send a FinalizeUpgrade request to finish it")
+		}
 		return errors.New("an upgrade of this database is pending finalization, send a FinalizeUpgrade or RollbackUpgrade request first")
 	}
 	var list opsapi.YugabyteDBOpsRequestList
@@ -319,6 +332,11 @@ func (w *YugabyteDBOpsRequestCustomWebhook) validateFinalizeOrRollback(ctx conte
 	if yugabyteDBOpsPending(req) && !kmc.IsConditionTrue(db.Status.Conditions, kubedb.YugabyteDBUpgradePendingFinalizeCondition) {
 		return fmt.Errorf("%s needs a pending upgrade: the database has no %s condition, run an UpdateVersion with spec.updateVersion.finalize: Manual first",
 			req.Spec.Type, kubedb.YugabyteDBUpgradePendingFinalizeCondition)
+	}
+	// The operator refuses to finalize an upgrade whose UpdateVersion has not finished.
+	if yugabyteDBOpsPending(req) && req.Spec.Type == opsapi.YugabyteDBOpsRequestTypeFinalizeUpgrade &&
+		db.Annotations[kubedb.YugabyteDBUpgradeStateAnnotation] == kubedb.YugabyteDBUpgradeStateInProgress {
+		return errors.New("the UpdateVersion of this database has not finished (upgrade state InProgress): finalize only after it succeeded, or send a RollbackUpgrade request if it failed")
 	}
 	if yugabyteDBOpsPending(req) && req.Spec.Type == opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade {
 		switch db.Annotations[kubedb.YugabyteDBUpgradeStateAnnotation] {
