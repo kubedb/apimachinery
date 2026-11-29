@@ -36,7 +36,15 @@ import (
 
 func ybPendingFinalizeDB() *dbapi.YugabyteDB {
 	db := ybOpsDB(nil, false)
-	db.Status.Conditions = []kmapi.Condition{{Type: kubedb.YugabyteDBConditionUpgradePendingFinalize, Status: metav1.ConditionTrue}}
+	db.Status.Conditions = []kmapi.Condition{{Type: kubedb.YugabyteDBUpgradePendingFinalizeCondition, Status: metav1.ConditionTrue}}
+	db.Annotations = map[string]string{kubedb.YugabyteDBUpgradeStateAnnotation: kubedb.YugabyteDBUpgradeStatePendingFinalize}
+	return db
+}
+
+// ybUpgradeInProgressDB is a database whose UpdateVersion started and has not finished (or failed).
+func ybUpgradeInProgressDB() *dbapi.YugabyteDB {
+	db := ybPendingFinalizeDB()
+	db.Annotations[kubedb.YugabyteDBUpgradeStateAnnotation] = kubedb.YugabyteDBUpgradeStateInProgress
 	return db
 }
 
@@ -51,6 +59,7 @@ func ybUpgradeReq(name string, typ opsapi.YugabyteDBOpsRequestType, phase opsapi
 		r.Spec.FinalizeUpgrade = &opsapi.FinalizeUpgradeSpec{}
 	case opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade:
 		r.Spec.RollbackUpgrade = &opsapi.RollbackUpgradeSpec{}
+		r.Spec.Apply = opsapi.ApplyOptionAlways
 	}
 	return r
 }
@@ -104,6 +113,28 @@ func TestYugabyteDBOpsFinalizeAndRollback(t *testing.T) {
 		},
 		{
 			name: "rollback while finalize is pending", db: ybPendingFinalizeDB(), other: other(opsapi.YugabyteDBOpsRequestTypeFinalizeUpgrade, ""),
+			req: ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade, ""), want: "only one upgrade related request",
+		},
+		{
+			name: "rollback with the default apply", db: ybPendingFinalizeDB(),
+			req: func() *opsapi.YugabyteDBOpsRequest {
+				r := ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade, "")
+				r.Spec.Apply = ""
+				return r
+			}(), want: `spec.apply must be "Always"`,
+		},
+		{name: "rollback", db: ybPendingFinalizeDB(), req: ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade, "")},
+		{
+			name: "finalize while the update version has not finished", db: ybUpgradeInProgressDB(),
+			req: ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeFinalizeUpgrade, ""), want: "has not finished",
+		},
+		{name: "rollback of a failed update version", db: ybUpgradeInProgressDB(), req: ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade, "")},
+		{
+			name: "update version after a failed one", db: ybUpgradeInProgressDB(),
+			req: ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeUpdateVersion, ""), want: "send a RollbackUpgrade",
+		},
+		{
+			name: "rollback next to a running update version", db: ybUpgradeInProgressDB(), other: other(opsapi.YugabyteDBOpsRequestTypeUpdateVersion, opsapi.OpsRequestPhaseProgressing),
 			req: ybUpgradeReq("op", opsapi.YugabyteDBOpsRequestTypeRollbackUpgrade, ""), want: "only one upgrade related request",
 		},
 		{name: "other database", db: ybPendingFinalizeDB(), other: func() *opsapi.YugabyteDBOpsRequest {
@@ -188,7 +219,7 @@ func TestYugabyteDBOpsConnectionManager(t *testing.T) {
 	cm := func(enabled bool, max *int32) func() *opsapi.YugabyteDBOpsRequest {
 		return func() *opsapi.YugabyteDBOpsRequest {
 			r := ybOpsReq(opsapi.YugabyteDBOpsRequestTypeReconfigure)
-			r.Spec.ConnectionManager = &dbapi.YugabyteDBConnectionManager{Enabled: enabled, MaxClientConnections: max}
+			r.Spec.Configuration = &opsapi.YugabyteDBReconfigurationSpec{ConnectionManager: &dbapi.YugabyteDBConnectionManager{Enabled: enabled, MaxClientConnections: max}}
 			return r
 		}
 	}
@@ -205,14 +236,9 @@ func TestYugabyteDBOpsConnectionManager(t *testing.T) {
 		{name: "disable", db: withCM, req: cm(false, nil)},
 		{name: "zero max", req: cm(true, ptr.To(int32(0))), want: "at least 1"},
 		{name: "ysql disabled", db: noYSQL, req: cm(true, nil), want: "YSQL is not enabled"},
-		{name: "wrong type", req: func() *opsapi.YugabyteDBOpsRequest {
-			r := cm(true, nil)()
-			r.Spec.Type = opsapi.YugabyteDBOpsRequestTypeRestart
-			return r
-		}, want: "only valid in a Reconfigure request"},
 		{name: "with configuration", req: func() *opsapi.YugabyteDBOpsRequest {
 			r := cm(true, nil)()
-			r.Spec.Configuration = &opsapi.ReconfigurationSpec{RemoveCustomConfig: true}
+			r.Spec.Configuration.RemoveCustomConfig = true
 			return r
 		}},
 	})
@@ -296,14 +322,21 @@ func TestYugabyteDBOpsStorageMigration(t *testing.T) {
 		})
 	}
 
-	t.Run("warns with too few tservers", func(t *testing.T) {
+	t.Run("rejects too few tservers", func(t *testing.T) {
 		db := withClass("old")
 		db.Spec.Topology.TServer.Replicas = ptr.To(int32(3))
 		w := ybOpsWebhook(t, db, sc("new", storagev1.VolumeBindingWaitForFirstConsumer), sc("old", storagev1.VolumeBindingWaitForFirstConsumer))
-		warns, err := w.ValidateCreate(context.TODO(), mig("new", true)())
-		if err != nil || len(warns) != 1 {
-			t.Fatalf("want one warning, got %v, %v", warns, err)
-		}
+		_, err := w.ValidateCreate(context.TODO(), mig("new", true)())
+		expectErr(t, err, "needs at least 4")
+	})
+	t.Run("rejects replication factor 1", func(t *testing.T) {
+		db := withClass("old")
+		db.Spec.ReplicationFactor = ptr.To(int32(1))
+		db.Spec.Topology.Master.Replicas = ptr.To(int32(1))
+		db.Spec.Topology.TServer.Replicas = ptr.To(int32(2))
+		w := ybOpsWebhook(t, db, sc("new", storagev1.VolumeBindingWaitForFirstConsumer), sc("old", storagev1.VolumeBindingWaitForFirstConsumer))
+		_, err := w.ValidateCreate(context.TODO(), mig("new", true)())
+		expectErr(t, err, "replication factor 3 or more")
 	})
 }
 

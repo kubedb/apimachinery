@@ -53,6 +53,35 @@ var yugabyteDBOperatorOwnedFlags = map[string]struct{}{
 	"ysql_enable_auth":                {},
 	"use_cassandra_authentication":    {},
 	"memory_limit_hard_bytes":         {},
+	"fs_wal_dirs":                     {},
+
+	// Owned for the same reason: the spec or the other keys carry the intent. The operator
+	// (kubedb.dev/yugabytedb pkg/util OperatorOwnedFlags) is the source of truth for this list.
+	"enable_ysql":                          {},
+	"start_cql_proxy":                      {},
+	"start_redis_proxy":                    {},
+	"replication_factor":                   {},
+	"master_join_existing_universe":        {},
+	"use_node_hostname_for_local_tserver":  {},
+	"webserver_interface":                  {},
+	"webserver_certificate_file":           {}, // spec.tls.webserver
+	"webserver_private_key_file":           {}, // spec.tls.webserver
+	"webserver_ca_certificate_file":        {}, // spec.tls.webserver
+	"master_webserver_require_https":       {}, // spec.tls.webserver
+	"pgsql_proxy_bind_address":             {},
+	"enable_ysql_conn_mgr":                 {}, // spec.ysql.connectionManager.enabled
+	"ysql_conn_mgr_port":                   {}, // the manager always listens on the YSQL port
+	"ysql_conn_mgr_max_client_connections": {}, // spec.ysql.connectionManager.maxClientConnections
+	"cql_proxy_bind_address":               {},
+	"ysql_pg_conf_csv":                     {}, // set through the ysql_pg.conf key
+	"ysql_hba_conf_csv":                    {}, // set through the ysql_hba.conf key
+
+	// gflags meta flags: they load other flags from a file or the environment, which would set the
+	// flags above indirectly.
+	"flagfile":   {},
+	"fromenv":    {},
+	"tryfromenv": {},
+	"undefok":    {},
 }
 
 const yugabyteDBOperatorOwnedFlagPrefix = "placement_"
@@ -62,8 +91,17 @@ var (
 	yugabyteDBPGKeyRE    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*$`)
 )
 
-// IsYugabyteDBOperatorOwnedFlag reports whether the operator owns the flag.
+// IsYugabyteDBOperatorOwnedFlag reports whether the operator owns the flag. gflags reads --noX as X=false for a
+// boolean flag X, so noX is owned when X is (--nouse_node_to_node_encryption would turn off the TLS the operator set).
 func IsYugabyteDBOperatorOwnedFlag(name string) bool {
+	if isYugabyteDBOperatorOwnedFlag(name) {
+		return true
+	}
+	rest, ok := strings.CutPrefix(name, "no")
+	return ok && rest != "" && isYugabyteDBOperatorOwnedFlag(rest)
+}
+
+func isYugabyteDBOperatorOwnedFlag(name string) bool {
 	if _, ok := yugabyteDBOperatorOwnedFlags[name]; ok {
 		return true
 	}

@@ -8,3 +8,6 @@ spec:
   databaseRef:
     name: yb-demo
   rollbackUpgrade: {}
+  # Required: a rollback is mostly needed while the database is not Ready. The rollback itself checks
+  # that every server is ALIVE before it changes anything.
+  apply: Always
