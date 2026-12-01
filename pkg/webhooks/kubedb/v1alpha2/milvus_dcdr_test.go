@@ -77,8 +77,28 @@ func TestMilvusValidateDCDR(t *testing.T) {
 		{"archiver", func(db *olddbapi.Milvus) { db.Spec.Archiver = &olddbapi.Archiver{} }, "2.6.26", true},
 		{"security disabled", func(db *olddbapi.Milvus) { db.Spec.DisableSecurity = true }, "2.6.26", true},
 		{"disasterRecovery without distributed", func(db *olddbapi.Milvus) { db.Spec.Distributed = false }, "2.6.26", true},
-		{"top-level object storage", func(db *olddbapi.Milvus) {
+		{"unused shared object storage", func(db *olddbapi.Milvus) {
 			db.Spec.ObjectStorage = &olddbapi.ObjectStorageSpec{ConfigSecret: &core.LocalObjectReference{Name: "s3"}}
+		}, "2.6.26", true},
+		{"shared object storage", func(db *olddbapi.Milvus) {
+			db.Spec.ObjectStorage = &olddbapi.ObjectStorageSpec{ConfigSecret: &core.LocalObjectReference{Name: "s3"}}
+			db.Spec.DisasterRecovery.DataCenters[0].ObjectStorage = nil
+			db.Spec.DisasterRecovery.DataCenters[1].ObjectStorage = nil
+		}, "2.6.26", false},
+		{"one own, one shared", func(db *olddbapi.Milvus) {
+			db.Spec.ObjectStorage = &olddbapi.ObjectStorageSpec{ConfigSecret: &core.LocalObjectReference{Name: "s3"}}
+			db.Spec.DisasterRecovery.DataCenters[1].ObjectStorage = nil
+		}, "2.6.26", false},
+		{"own storage names the shared secret", func(db *olddbapi.Milvus) {
+			db.Spec.ObjectStorage = &olddbapi.ObjectStorageSpec{ConfigSecret: &core.LocalObjectReference{Name: "s3-a"}}
+			db.Spec.DisasterRecovery.DataCenters[1].ObjectStorage = nil
+		}, "2.6.26", true},
+		{"same secret in two data centers", func(db *olddbapi.Milvus) {
+			db.Spec.DisasterRecovery.DataCenters[1].ObjectStorage.ConfigSecret.Name = "s3-a"
+		}, "2.6.26", true},
+		{"shared object storage without a secret", func(db *olddbapi.Milvus) {
+			db.Spec.ObjectStorage = &olddbapi.ObjectStorageSpec{}
+			db.Spec.DisasterRecovery.DataCenters[0].ObjectStorage = nil
 		}, "2.6.26", true},
 		{"not DC-DR without object storage", func(db *olddbapi.Milvus) {
 			db.Spec.Distributed = false
@@ -129,6 +149,10 @@ func TestMilvusValidateDCDRImmutability(t *testing.T) {
 		{"placement changed", func(db *olddbapi.Milvus) {
 			db.Spec.PodTemplate.Spec.PodPlacementPolicy = &core.LocalObjectReference{Name: "other"}
 		}, true},
+		{"own storage moved to shared", func(db *olddbapi.Milvus) {
+			db.Spec.ObjectStorage = &olddbapi.ObjectStorageSpec{ConfigSecret: &core.LocalObjectReference{Name: "s3-a"}}
+			db.Spec.DisasterRecovery.DataCenters[0].ObjectStorage = nil
+		}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -139,6 +163,51 @@ func TestMilvusValidateDCDRImmutability(t *testing.T) {
 				t.Fatalf("wantErr=%v, got %v", tt.wantErr, errs)
 			}
 		})
+	}
+}
+
+func sharedDCDRMilvus() *olddbapi.Milvus {
+	db := dcdrMilvus()
+	db.Spec.ObjectStorage = &olddbapi.ObjectStorageSpec{ConfigSecret: &core.LocalObjectReference{Name: "s3"}}
+	db.Spec.DisasterRecovery.DataCenters[1].ObjectStorage = nil
+	return db
+}
+
+func TestMilvusValidateDCDRSharedImmutability(t *testing.T) {
+	tests := []struct {
+		name    string
+		mutate  func(db *olddbapi.Milvus)
+		wantErr bool
+	}{
+		{"unchanged", func(db *olddbapi.Milvus) {}, false},
+		{"shared storage changed", func(db *olddbapi.Milvus) { db.Spec.ObjectStorage.ConfigSecret.Name = "other" }, true},
+		{"shared moved to own", func(db *olddbapi.Milvus) {
+			db.Spec.DisasterRecovery.DataCenters[1].ObjectStorage = db.Spec.ObjectStorage.DeepCopy()
+			db.Spec.ObjectStorage = nil
+		}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			old, db := sharedDCDRMilvus(), sharedDCDRMilvus()
+			tt.mutate(db)
+			errs := milvusValidateDCDRImmutability(old, db)
+			if (len(errs) > 0) != tt.wantErr {
+				t.Fatalf("wantErr=%v, got %v", tt.wantErr, errs)
+			}
+		})
+	}
+}
+
+func TestMilvusDCDRSharedObjectStorage(t *testing.T) {
+	db := sharedDCDRMilvus()
+	if db.DCDRSharedObjectStorage("spoke-1") || !db.DCDRSharedObjectStorage("spoke-2") || db.DCDRSharedObjectStorage("nope") {
+		t.Errorf("DCDRSharedObjectStorage: spoke-1 has its own storage, spoke-2 uses the shared one")
+	}
+	for dc, want := range map[string]string{"spoke-1": "s3-a", "spoke-2": "s3"} {
+		view, err := db.ForDataCenter(dc)
+		if err != nil || view.Spec.ObjectStorage.ConfigSecret.Name != want {
+			t.Errorf("ForDataCenter(%s) object storage = %v, %v; want %s", dc, view.Spec.ObjectStorage, err, want)
+		}
 	}
 }
 

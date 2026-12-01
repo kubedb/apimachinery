@@ -46,9 +46,16 @@ func milvusValidateDCDR(db *olddbapi.Milvus, milvusVersion *catalog.MilvusVersio
 	}
 
 	var errs field.ErrorList
-	if db.Spec.ObjectStorage != nil {
-		errs = append(errs, field.Forbidden(spec.Child("objectStorage"),
-			"a DC-DR Milvus sets the object storage per data center in spec.disasterRecovery.dataCenters"))
+	shared := ""
+	if st := db.Spec.ObjectStorage; st != nil {
+		if st.ConfigSecret == nil || st.ConfigSecret.Name == "" {
+			errs = append(errs, field.Required(spec.Child("objectStorage", "configSecret"), "the shared object storage needs a configSecret"))
+		} else {
+			shared = st.ConfigSecret.Name
+		}
+		if st.TLS != nil {
+			errs = append(errs, milvusValidateObjectStorageTLS(st.TLS, spec.Child("objectStorage", "tls"))...)
+		}
 	}
 	if milvusVersion != nil {
 		if v, err := utilversion.ParseGeneric(milvusVersion.Spec.Version); err != nil {
@@ -97,6 +104,8 @@ func milvusValidateDCDR(db *olddbapi.Milvus, milvusVersion *catalog.MilvusVersio
 	}
 	seen := map[string]bool{}
 	etcds := map[string]string{}
+	secrets := map[string]string{}
+	usesShared := false
 	for i, dc := range dr.DataCenters {
 		p := dcsPath.Index(i)
 		if dc.Name == "" {
@@ -124,11 +133,31 @@ func milvusValidateDCDR(db *olddbapi.Milvus, milvusVersion *catalog.MilvusVersio
 			}
 			etcds[key] = dc.Name
 		}
-		if dc.ObjectStorage == nil || dc.ObjectStorage.ConfigSecret == nil || dc.ObjectStorage.ConfigSecret.Name == "" {
-			errs = append(errs, field.Required(p.Child("objectStorage", "configSecret"), "each data center needs its own object storage"))
-		} else if dc.ObjectStorage.TLS != nil {
-			errs = append(errs, milvusValidateObjectStorageTLS(dc.ObjectStorage.TLS, p.Child("objectStorage", "tls"))...)
+		switch st := dc.ObjectStorage; {
+		case st == nil && db.Spec.ObjectStorage == nil:
+			errs = append(errs, field.Required(p.Child("objectStorage"), "set spec.objectStorage, shared by the data centers, or an object storage for this data center"))
+		case st == nil:
+			usesShared = true
+		case st.ConfigSecret == nil || st.ConfigSecret.Name == "":
+			errs = append(errs, field.Required(p.Child("objectStorage", "configSecret"), "the object storage of a data center needs a configSecret"))
+		default:
+			// The same secret means the same root path, which the data centers would overwrite.
+			name := st.ConfigSecret.Name
+			if name == shared {
+				errs = append(errs, field.Invalid(p.Child("objectStorage", "configSecret", "name"), name,
+					"this is the secret of spec.objectStorage; omit objectStorage to use the shared storage under a root path of its own"))
+			} else if other, ok := secrets[name]; ok {
+				errs = append(errs, field.Invalid(p.Child("objectStorage", "configSecret", "name"), name,
+					fmt.Sprintf("data center %s uses the same object storage secret; each data center needs its own root path", other)))
+			}
+			secrets[name] = dc.Name
+			if st.TLS != nil {
+				errs = append(errs, milvusValidateObjectStorageTLS(st.TLS, p.Child("objectStorage", "tls"))...)
+			}
 		}
+	}
+	if db.Spec.ObjectStorage != nil && !usesShared && len(dr.DataCenters) > 0 {
+		errs = append(errs, field.Forbidden(spec.Child("objectStorage"), "every data center sets its own object storage, so spec.objectStorage is not used"))
 	}
 	return errs
 }
@@ -143,6 +172,14 @@ func dcdrMetaStorageDefaulted(ms *olddbapi.MetaStorageSpec) *olddbapi.MetaStorag
 		out.StorageType = olddbapi.StorageTypeDurable
 	}
 	return out
+}
+
+// dcdrObjectStorage is the object storage a data center uses: its own, or the shared one.
+func dcdrObjectStorage(db *olddbapi.Milvus, dc olddbapi.MilvusDataCenterSpec) *olddbapi.ObjectStorageSpec {
+	if dc.ObjectStorage != nil {
+		return dc.ObjectStorage
+	}
+	return db.Spec.ObjectStorage
 }
 
 // milvusValidateDCDRImmutability keeps the data centers of a DC-DR Milvus fixed: each data
@@ -165,8 +202,10 @@ func milvusValidateDCDRImmutability(oldDB, db *olddbapi.Milvus) field.ErrorList 
 		if !reflect.DeepEqual(dcdrMetaStorageDefaulted(o.MetaStorage), dcdrMetaStorageDefaulted(n.MetaStorage)) {
 			errs = append(errs, field.Forbidden(dcsPath.Index(i).Child("metaStorage"), "the meta etcd of a data center cannot be changed"))
 		}
-		if !reflect.DeepEqual(o.ObjectStorage, n.ObjectStorage) {
-			errs = append(errs, field.Forbidden(dcsPath.Index(i).Child("objectStorage"), "the object storage of a data center cannot be changed"))
+		if !reflect.DeepEqual(dcdrObjectStorage(oldDB, o), dcdrObjectStorage(db, n)) ||
+			oldDB.DCDRSharedObjectStorage(o.Name) != db.DCDRSharedObjectStorage(n.Name) {
+			errs = append(errs, field.Forbidden(dcsPath.Index(i).Child("objectStorage"),
+				"the object storage of a data center, own or shared (spec.objectStorage), cannot be changed"))
 		}
 	}
 	if oldDB.Spec.PodTemplate != nil && db.Spec.PodTemplate != nil &&
