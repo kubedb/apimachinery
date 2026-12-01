@@ -41201,12 +41201,12 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDataCenterSpec(ref common.Re
 					},
 					"objectStorage": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ObjectStorage is the object storage of this data center. Its bucket or root path must differ from every other data center's.",
+							Description: "ObjectStorage is the object storage of this data center. Its bucket or root path must differ from every other data center's. When it is omitted, the data center uses spec.objectStorage under its own root path, <rootPath>/<name>.",
 							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1alpha2.ObjectStorageSpec"),
 						},
 					},
 				},
-				Required: []string{"name", "metaStorage", "objectStorage"},
+				Required: []string{"name", "metaStorage"},
 			},
 		},
 		Dependencies: []string{
@@ -41946,7 +41946,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusSpec(ref common.ReferenceCal
 					},
 					"distributed": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Distributed deploys this Milvus for cross data center disaster recovery (DC-DR): one complete Milvus per Member data center of the PlacementPolicy named by spec.podTemplate.spec.podPlacementPolicy, delivered to the spoke clusters with OCM ManifestWorks and linked by Milvus CDC. It is unrelated to spec.topology.mode Distributed, which selects the Milvus deployment mode inside each data center. spec.disasterRecovery holds the per data center storage. spec.objectStorage is then the staging location of the backups that seed a rebuilt data center; it must be reachable from every data center.",
+							Description: "Distributed deploys this Milvus for cross data center disaster recovery (DC-DR): one complete Milvus per Member data center of the PlacementPolicy named by spec.podTemplate.spec.podPlacementPolicy, delivered to the spoke clusters with OCM ManifestWorks and linked by Milvus CDC. It is unrelated to spec.topology.mode Distributed, which selects the Milvus deployment mode inside each data center. spec.disasterRecovery holds the per data center storage. spec.objectStorage is then the object storage shared by the data centers that do not set their own; each uses its own root path in it.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},

@@ -96,6 +96,13 @@ func (m *Milvus) DCDRDataCenterNames() []string {
 	return names
 }
 
+// DCDRSharedObjectStorage reports whether a data center uses spec.objectStorage, under the
+// root path <rootPath>/<dc>, instead of its own object storage.
+func (m *Milvus) DCDRSharedObjectStorage(dc string) bool {
+	spec := m.DCDRDataCenter(dc)
+	return spec != nil && spec.ObjectStorage == nil && m.Spec.ObjectStorage != nil
+}
+
 // ForDataCenter returns a copy of this Milvus whose meta and object storage are those of one
 // data center. Everything else, names included, is unchanged.
 func (m *Milvus) ForDataCenter(dc string) (*Milvus, error) {
@@ -105,7 +112,9 @@ func (m *Milvus) ForDataCenter(dc string) (*Milvus, error) {
 	}
 	out := m.DeepCopy()
 	out.Spec.MetaStorage = spec.MetaStorage.DeepCopy()
-	out.Spec.ObjectStorage = spec.ObjectStorage.DeepCopy()
+	if spec.ObjectStorage != nil {
+		out.Spec.ObjectStorage = spec.ObjectStorage.DeepCopy()
+	}
 	return out, nil
 }
 

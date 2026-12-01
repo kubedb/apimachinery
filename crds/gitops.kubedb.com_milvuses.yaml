@@ -3616,7 +3616,6 @@ spec:
                       required:
                       - metaStorage
                       - name
-                      - objectStorage
                       type: object
                     minItems: 2
                     type: array

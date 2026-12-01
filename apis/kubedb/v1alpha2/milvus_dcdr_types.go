@@ -61,8 +61,10 @@ type MilvusDataCenterSpec struct {
 	MetaStorage *MetaStorageSpec `json:"metaStorage"`
 
 	// ObjectStorage is the object storage of this data center. Its bucket or root path must
-	// differ from every other data center's.
-	ObjectStorage *ObjectStorageSpec `json:"objectStorage"`
+	// differ from every other data center's. When it is omitted, the data center uses
+	// spec.objectStorage under its own root path, <rootPath>/<name>.
+	// +optional
+	ObjectStorage *ObjectStorageSpec `json:"objectStorage,omitempty"`
 }
 
 // MilvusCDCSpec configures the CDC pod of a DC-DR Milvus.

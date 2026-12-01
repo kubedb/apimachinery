@@ -162,8 +162,8 @@ type MilvusSpec struct {
 	// spec.podTemplate.spec.podPlacementPolicy, delivered to the spoke clusters with OCM
 	// ManifestWorks and linked by Milvus CDC. It is unrelated to spec.topology.mode Distributed,
 	// which selects the Milvus deployment mode inside each data center. spec.disasterRecovery
-	// holds the per data center storage. spec.objectStorage is then the staging location of the
-	// backups that seed a rebuilt data center; it must be reachable from every data center.
+	// holds the per data center storage. spec.objectStorage is then the object storage shared by
+	// the data centers that do not set their own; each uses its own root path in it.
 	// +optional
 	Distributed bool `json:"distributed,omitempty"`
 
