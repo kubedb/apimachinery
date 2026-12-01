@@ -120,6 +120,15 @@ func (w *MySQLOpsRequestCustomWebhook) validateCreateOrUpdate(req *opsapi.MySQLO
 		return field.Invalid(field.NewPath("spec").Child("databaseRef"), req.Name, err.Error())
 	}
 
+	// A DC-DR MySQL runs only the ops types with a DC-DR implementation; the ops-manager refuses the
+	// rest too, before pausing anything. Checked on create only, so requests admitted earlier can
+	// still have their status and finalizers updated.
+	if isCreate {
+		if why := opsapi.MySQLDCDROpsRefusal(db, req); why != "" {
+			return field.Forbidden(field.NewPath("spec").Child("type"), why)
+		}
+	}
+
 	var allErr field.ErrorList
 
 	switch opsapi.MySQLOpsRequestType(req.GetRequestType()) {
@@ -515,10 +524,9 @@ func (w *MySQLOpsRequestCustomWebhook) validateMySQLOpsRequest(obj, oldObj runti
 // data center must end with a group of 1 or 3 to 9 members. Scaling down is not supported yet: it
 // must remove members from their group before their pods go.
 func (w *MySQLOpsRequestCustomWebhook) validateMySQLDCDRHorizontalScaling(db *dbapi.MySQL, member int32) error {
+	// A scale down is allowed: the per data center sizes it leaves are validated below like a
+	// scale up's (1 or 3 to 9 per data center, at least one with 3 or more).
 	cur := ptr.Deref(db.Spec.Replicas, 0)
-	if member < cur {
-		return fmt.Errorf("scaling down a DC-DR MySQL is not supported yet (spec.replicas=%d, member=%d)", cur, member)
-	}
 	if member == cur {
 		return fmt.Errorf("spec.horizontalScaling.member=%d equals the current spec.replicas", member)
 	}

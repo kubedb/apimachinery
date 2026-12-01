@@ -68,6 +68,14 @@ func (w *ClickHouseOpsRequestCustomWebhook) ValidateCreate(ctx context.Context, 
 		return nil, fmt.Errorf("expected an ClickHouseOpsRequest object but got %T", obj)
 	}
 	clickhouseLog.Info("validate create", "name", ops.Name)
+	// A DC-DR ClickHouse runs only the ops types with a DC-DR implementation; the ops-manager refuses the
+	// rest too, before pausing anything. Checked on create only, so requests admitted earlier can still
+	// have their status and finalizers updated.
+	if db, err := w.hasDatabaseRef(ops); err == nil {
+		if why := opsapi.ClickHouseDCDROpsRefusal(db, ops); why != "" {
+			return nil, field.Forbidden(field.NewPath("spec").Child("type"), why)
+		}
+	}
 	return nil, w.validateCreateOrUpdate(ops)
 }
 
@@ -113,12 +121,6 @@ func (rv *ClickHouseOpsRequestCustomWebhook) validateCreateOrUpdate(req *opsapi.
 	db, err := rv.hasDatabaseRef(req)
 	if err != nil {
 		return err
-	}
-	// The ClickHouse ops code addresses the non DC-DR PetSets; on a DC-DR (distributed) ClickHouse it
-	// would act on objects that do not exist and could restart both data centers at once. Refused until
-	// the ops are data center aware.
-	if db.IsDCDRDistributed() {
-		return fmt.Errorf("ClickHouseOpsRequest %s is not supported yet for the DC-DR ClickHouse %s/%s", req.Spec.Type, db.Namespace, db.Name)
 	}
 	var allErr field.ErrorList
 
