@@ -441,20 +441,11 @@ func oracleValidateArchiver(db *olddbapi.Oracle) field.ErrorList {
 	if a.EncryptionSecret == nil || a.EncryptionSecret.Name == "" {
 		errs = append(errs, field.Required(spec.Child("init", "archiver", "encryptionSecret"), "encryptionSecret is required to read the encrypted backup"))
 	}
-	// The Oracle restore reads only the full repository and the encryption
-	// secret; reject the other fields instead of silently ignoring them.
-	if a.ManifestRepository != nil {
-		errs = append(errs, field.Forbidden(spec.Child("init", "archiver", "manifestRepository"), "manifest restore is not supported for Oracle"))
-	}
-	if a.ManifestOptions != nil {
-		errs = append(errs, field.Forbidden(spec.Child("init", "archiver", "manifestOptions"), "manifest restore is not supported for Oracle"))
-	}
+	// A DataGuard Oracle is restored into its primary and its standbys are
+	// rebuilt from it, so there is nothing for replicationStrategy to choose;
+	// reject it instead of silently ignoring it.
 	if a.ReplicationStrategy != nil {
 		errs = append(errs, field.Forbidden(spec.Child("init", "archiver", "replicationStrategy"), "replicationStrategy is not supported for Oracle"))
-	}
-	if db.Spec.Mode == olddbapi.OracleModeDataGuard {
-		errs = append(errs, field.Forbidden(spec.Child("init", "archiver"),
-			"an archiver restore into a DataGuard Oracle is not supported; restore a Standalone Oracle and build the standbys from it"))
 	}
 	return errs
 }
