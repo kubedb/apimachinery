@@ -66,6 +66,24 @@ func TestOracleValidateArchiver(t *testing.T) {
 		t.Errorf("complete init.archiver: %v", errs)
 	}
 
+	// The manifests are restored from manifestRepository, and a DataGuard Oracle
+	// is restored into its primary with its standbys rebuilt.
+	for name, db := range map[string]*olddbapi.Oracle{
+		"manifest repository and options": oracleWithInitArchiver(func(a *olddbapi.ArchiverRecovery) {
+			a.ManifestRepository = &kmapi.ObjectReference{Name: "sa-oracle-manifest"}
+			a.ManifestOptions = &olddbapi.ManifestOptions{Archiver: ptr.To(true)}
+		}),
+		"into DataGuard": func() *olddbapi.Oracle {
+			db := oracleWithInitArchiver(nil)
+			db.Spec.Mode = olddbapi.OracleModeDataGuard
+			return db
+		}(),
+	} {
+		if errs := oracleValidateArchiver(db); len(errs) != 0 {
+			t.Errorf("%s: %v", name, errs)
+		}
+	}
+
 	for name, tc := range map[string]struct {
 		db   *olddbapi.Oracle
 		path string
@@ -76,21 +94,10 @@ func TestOracleValidateArchiver(t *testing.T) {
 		"future timestamp": {oracleWithInitArchiver(func(a *olddbapi.ArchiverRecovery) {
 			a.RecoveryTimestamp = metav1.NewTime(time.Now().Add(time.Hour))
 		}), "spec.init.archiver.recoveryTimestamp"},
-		"manifest repository": {oracleWithInitArchiver(func(a *olddbapi.ArchiverRecovery) {
-			a.ManifestRepository = &kmapi.ObjectReference{Name: "sa-oracle-manifest"}
-		}), "spec.init.archiver.manifestRepository"},
-		"manifest options": {oracleWithInitArchiver(func(a *olddbapi.ArchiverRecovery) {
-			a.ManifestOptions = &olddbapi.ManifestOptions{Archiver: ptr.To(true)}
-		}), "spec.init.archiver.manifestOptions"},
 		"replication strategy": {oracleWithInitArchiver(func(a *olddbapi.ArchiverRecovery) {
 			s := olddbapi.ReplicationStrategyNone
 			a.ReplicationStrategy = &s
 		}), "spec.init.archiver.replicationStrategy"},
-		"into DataGuard": {func() *olddbapi.Oracle {
-			db := oracleWithInitArchiver(nil)
-			db.Spec.Mode = olddbapi.OracleModeDataGuard
-			return db
-		}(), "spec.init.archiver"},
 	} {
 		errs := oracleValidateArchiver(tc.db)
 		if len(errs) != 1 || errs[0].Field != tc.path {
