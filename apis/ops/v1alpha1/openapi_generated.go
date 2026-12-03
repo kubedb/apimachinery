@@ -840,6 +840,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"kubedb.dev/apimachinery/apis/ops/v1alpha1.QdrantUpdateVersionSpec":                          schema_apimachinery_apis_ops_v1alpha1_QdrantUpdateVersionSpec(ref),
 		"kubedb.dev/apimachinery/apis/ops/v1alpha1.QdrantVerticalScalingSpec":                        schema_apimachinery_apis_ops_v1alpha1_QdrantVerticalScalingSpec(ref),
 		"kubedb.dev/apimachinery/apis/ops/v1alpha1.QdrantVolumeExpansionSpec":                        schema_apimachinery_apis_ops_v1alpha1_QdrantVolumeExpansionSpec(ref),
+		"kubedb.dev/apimachinery/apis/ops/v1alpha1.RabbitMQHorizontalScalingDC":                      schema_apimachinery_apis_ops_v1alpha1_RabbitMQHorizontalScalingDC(ref),
 		"kubedb.dev/apimachinery/apis/ops/v1alpha1.RabbitMQHorizontalScalingSpec":                    schema_apimachinery_apis_ops_v1alpha1_RabbitMQHorizontalScalingSpec(ref),
 		"kubedb.dev/apimachinery/apis/ops/v1alpha1.RabbitMQOpsRequest":                               schema_apimachinery_apis_ops_v1alpha1_RabbitMQOpsRequest(ref),
 		"kubedb.dev/apimachinery/apis/ops/v1alpha1.RabbitMQOpsRequestList":                           schema_apimachinery_apis_ops_v1alpha1_RabbitMQOpsRequestList(ref),
@@ -45277,6 +45278,36 @@ func schema_apimachinery_apis_ops_v1alpha1_QdrantVolumeExpansionSpec(ref common.
 	}
 }
 
+func schema_apimachinery_apis_ops_v1alpha1_RabbitMQHorizontalScalingDC(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "RabbitMQHorizontalScalingDC is a per data center node-count target for scaling a distributed DC-DR RabbitMQ.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"clusterName": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ClusterName is the data center, named by its OCM managed cluster, matching a Member distributionRule in the RabbitMQ PlacementPolicy.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"replicas": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Replicas is the desired local node count for this data center.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int32",
+						},
+					},
+				},
+				Required: []string{"clusterName", "replicas"},
+			},
+		},
+	}
+}
+
 func schema_apimachinery_apis_ops_v1alpha1_RabbitMQHorizontalScalingSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -45291,9 +45322,25 @@ func schema_apimachinery_apis_ops_v1alpha1_RabbitMQHorizontalScalingSpec(ref com
 							Format:      "int32",
 						},
 					},
+					"dataCenters": {
+						SchemaProps: spec.SchemaProps{
+							Description: "DataCenters scales individual data centers of a distributed DC-DR RabbitMQ. Each entry sets that data center's local node count; data centers not listed are left unchanged. Use this instead of Node for a DC-DR cluster, where each data center runs its own self-contained RabbitMQ cluster and is scaled independently.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("kubedb.dev/apimachinery/apis/ops/v1alpha1.RabbitMQHorizontalScalingDC"),
+									},
+								},
+							},
+						},
+					},
 				},
 			},
 		},
+		Dependencies: []string{
+			"kubedb.dev/apimachinery/apis/ops/v1alpha1.RabbitMQHorizontalScalingDC"},
 	}
 }
 

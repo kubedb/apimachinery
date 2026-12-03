@@ -605,8 +605,15 @@ type esTopologyRole struct {
 func esTopologyRoleList(t *dbapi.ElasticsearchClusterTopology) []esTopologyRole {
 	out := []esTopologyRole{{"master", &t.Master}, {"ingest", &t.Ingest}}
 	for _, r := range []esTopologyRole{
-		{"data", t.Data}, {"dataContent", t.DataContent}, {"dataHot", t.DataHot}, {"dataWarm", t.DataWarm},
-		{"dataCold", t.DataCold}, {"dataFrozen", t.DataFrozen}, {"ml", t.ML}, {"transform", t.Transform}, {"coordinating", t.Coordinating},
+		{"data", t.Data},
+		{"dataContent", t.DataContent},
+		{"dataHot", t.DataHot},
+		{"dataWarm", t.DataWarm},
+		{"dataCold", t.DataCold},
+		{"dataFrozen", t.DataFrozen},
+		{"ml", t.ML},
+		{"transform", t.Transform},
+		{"coordinating", t.Coordinating},
 	} {
 		if r.node != nil {
 			out = append(out, r)

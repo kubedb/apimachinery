@@ -75,10 +75,16 @@ func TestValidateElasticsearchRolePlacement(t *testing.T) {
 		{"different failover group", esRolesDB(6, 4, 4), set(master, ingest, rolePP("d", map[string]any{"mode": "TwoDC", "failoverGroupRef": map[string]any{"name": "other"}}, []int32{0, 1}, []int32{2, 3})), "different failoverPolicy"},
 		{"different Arbiters", esRolesDB(6, 4, 4), set(master, ingest, noArbiter), "they must match"},
 		{"duplicate index", esRolesDB(6, 4, 4), set(master, ingest, rolePP("d", esGroupFP, []int32{0, 1}, []int32{1, 3})), "places index 1 on both"},
-		{"combined", &dbapi.Elasticsearch{Spec: dbapi.ElasticsearchSpec{Distributed: true, Replicas: pointer.Int32P(6)}},
-			map[string]esRolePlacement{"combined": rolePP("es-comb", map[string]any{"mode": "TwoDC"}, []int32{0, 1, 2}, []int32{3, 4, 5})}, ""},
-		{"combined wrong total", &dbapi.Elasticsearch{Spec: dbapi.ElasticsearchSpec{Distributed: true, Replicas: pointer.Int32P(3)}},
-			map[string]esRolePlacement{"combined": rolePP("es-comb", map[string]any{"mode": "TwoDC"}, []int32{0, 1, 2}, []int32{3, 4, 5})}, "'spec.replicas' is 3 but PlacementPolicy \"es-comb\" places 6"},
+		{
+			"combined", &dbapi.Elasticsearch{Spec: dbapi.ElasticsearchSpec{Distributed: true, Replicas: pointer.Int32P(6)}},
+			map[string]esRolePlacement{"combined": rolePP("es-comb", map[string]any{"mode": "TwoDC"}, []int32{0, 1, 2}, []int32{3, 4, 5})},
+			"",
+		},
+		{
+			"combined wrong total", &dbapi.Elasticsearch{Spec: dbapi.ElasticsearchSpec{Distributed: true, Replicas: pointer.Int32P(3)}},
+			map[string]esRolePlacement{"combined": rolePP("es-comb", map[string]any{"mode": "TwoDC"}, []int32{0, 1, 2}, []int32{3, 4, 5})},
+			"'spec.replicas' is 3 but PlacementPolicy \"es-comb\" places 6",
+		},
 		{"no data node in a DC", esRolesDB(6, 4, 2), set(master, ingest, rolePP("d", esGroupFP, []int32{0, 1}, []int32{})), `data center "spoke-2" needs at least one data node`},
 	}
 	for _, tc := range cases {
