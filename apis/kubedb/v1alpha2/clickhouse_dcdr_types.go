@@ -27,31 +27,21 @@ import (
 )
 
 // ClickHouse cross data center disaster recovery (DC-DR), Keeper learner design.
-//
-// One ClickHouse object (spec.distributed=true plus the dr.kubedb.com/enabled=true annotation)
-// runs, in each Member data center of its PlacementPolicy, one Keeper PetSet and one PetSet per
-// shard. Every shard has replicas in both data centers. The active data center (decided by the
-// dr-controlplane primary-DC Lease) runs the Keeper voters; the standby data center runs one Keeper
-// learner of that ensemble plus parked Keeper members, and its replicas fetch parts asynchronously
-// while staying read-only. The clickhouse-coordinator sidecar fences a data center whose marker is
-// stale, promotes the standby after a failover, and moves the Keeper quorum for a planned switchover.
 
-// ClickHouseDCDRSpec holds the DC-DR options of a distributed ClickHouse. It only has an effect
-// when spec.distributed is true and the DC-DR annotation (dr.kubedb.com/enabled=true) is set.
+// ClickHouseDCDRSpec holds the DC-DR options of a distributed ClickHouse.
 type ClickHouseDCDRSpec struct {
 	// FenceMarginSeconds is how long the standby data center waits, after it holds the primary-DC
-	// Lease, before it promotes itself. It must cover the time the old active data center needs to
-	// fence itself once its marker is stale. Defaults to 15.
+	// Lease, before it promotes itself.
 	// +optional
 	FenceMarginSeconds *int32 `json:"fenceMarginSeconds,omitempty"`
 
-	// MaxLearnerLagZxid is the largest number of Keeper transactions the standby learner may be
-	// behind the leader for the database to report itself protected. nil means 1000.
+	// MaxLearnerLagZxid is the largest number of Keeper transactions the standby learner may be behind
+	// the leader for the database to report itself protected.
 	// +optional
 	MaxLearnerLagZxid *int64 `json:"maxLearnerLagZxid,omitempty"`
 
 	// MaxFetchLagSeconds is the largest replication delay (system.replicas.absolute_delay) of a
-	// standby replica for the database to report itself protected. nil means 60.
+	// standby replica for the database to report itself protected.
 	// +optional
 	MaxFetchLagSeconds *int32 `json:"maxFetchLagSeconds,omitempty"`
 }
@@ -100,9 +90,7 @@ const (
 	ClickHouseKeeperMemberParked ClickHouseKeeperMemberType = "parked"
 )
 
-// ClickHouseDisasterRecoveryStatus reports the DC-DR view of a distributed ClickHouse. The cross-DC
-// decision is owned by the dr-controlplane primary-DC Lease; this status reflects it on the single
-// ClickHouse object.
+// ClickHouseDisasterRecoveryStatus reports the DC-DR view of a distributed ClickHouse.
 type ClickHouseDisasterRecoveryStatus struct {
 	// ActiveDC is the data center that holds the primary-DC Lease and runs the Keeper voters.
 	// +optional
@@ -116,9 +104,8 @@ type ClickHouseDisasterRecoveryStatus struct {
 	// +optional
 	LastTransitionTime *metav1.Time `json:"lastTransitionTime,omitempty"`
 
-	// Protected reports whether the standby data center can take over within the lag budgets, as of
-	// a fresh observation: its learner and replicas follow the active data center. nil means unknown,
-	// which must be treated as unprotected.
+	// Protected reports whether the standby data center can take over within the lag budgets, as of a
+	// fresh observation: its learner and replicas follow the active data center.
 	// +optional
 	Protected *bool `json:"protected,omitempty"`
 
@@ -139,15 +126,14 @@ type ClickHouseDisasterRecoveryStatus struct {
 	DataCenters []ClickHouseDCStatus `json:"dataCenters,omitempty"`
 
 	// DataAtRiskParts is the number of parts that existed only in the old active data center when the
-	// standby was promoted (dropped replica queue entries). It is the measured data loss of the last
-	// unplanned failover; 0 or unset after a planned switchover.
+	// standby was promoted (dropped replica queue entries).
 	// +optional
 	DataAtRiskParts *int64 `json:"dataAtRiskParts,omitempty"`
 }
 
 // ClickHouseKeeperMemberStatus is one Keeper member.
 type ClickHouseKeeperMemberStatus struct {
-	// ID is the Keeper server id. Ids are never reused.
+	// ID is the Keeper server id.
 	ID int32 `json:"id"`
 	// Pod is the Keeper pod name.
 	Pod string `json:"pod"`
@@ -173,12 +159,12 @@ type ClickHouseDCStatus struct {
 	KeeperRole ClickHouseDCKeeperRole `json:"keeperRole,omitempty"`
 
 	// Writable is true when application users of this data center can write (the coordinator has
-	// removed the fence). It is only evidence when ObservedAt is fresh.
+	// removed the fence).
 	// +optional
 	Writable bool `json:"writable,omitempty"`
 
-	// Fenced is true when the coordinator holds this data center fenced (Keeper voters stopped
-	// and/or the read-only application profile in place).
+	// Fenced is true when the coordinator holds this data center fenced (Keeper voters stopped and/or
+	// the read-only application profile in place).
 	// +optional
 	Fenced bool `json:"fenced,omitempty"`
 
@@ -210,7 +196,6 @@ type ClickHouseDCStatus struct {
 	FetchBacklog *int64 `json:"fetchBacklog,omitempty"`
 
 	// DetachedParts is the number of parts in system.detached_parts of this data center's replicas.
-	// They are reported, never re-attached automatically.
 	// +optional
 	DetachedParts *int64 `json:"detachedParts,omitempty"`
 
@@ -225,8 +210,8 @@ func (c *ClickHouse) IsDCDRDistributed() bool {
 	return c.Spec.Distributed && c.Annotations[v1.DCDREnabledAnnotation] == "true"
 }
 
-// DCDRPlacementPolicyName is the PlacementPolicy that places a DC-DR ClickHouse: the one named in the
-// cluster pod template. The Keeper PetSets are placed into the same Member data centers.
+// DCDRPlacementPolicyName is the PlacementPolicy that places a DC-DR ClickHouse: the one named in
+// the cluster pod template.
 func (c *ClickHouse) DCDRPlacementPolicyName() string {
 	if c.Spec.ClusterTopology == nil || c.Spec.ClusterTopology.Cluster.PodTemplate == nil {
 		return ""
@@ -247,9 +232,7 @@ func (c *ClickHouse) ShardPetSetNameForDC(clusterName string, shardNo int, dc st
 	return meta_util.NameWithSuffix(c.OffshootClusterPetSetName(clusterName, shardNo), dc)
 }
 
-// DCDRReplicaName is the table replica name ({replica} macro) of ordinal in data center dc. It is
-// part of the Keeper path of every replicated table, so it must be unique across data centers and
-// never change once a table exists.
+// DCDRReplicaName is the table replica name ({replica} macro) of ordinal in data center dc.
 func DCDRReplicaName(dc string, ordinal int32) string {
 	return fmt.Sprintf("%s-%d", dc, ordinal)
 }
@@ -271,10 +254,8 @@ type ClickHouseDCDRDataCenter struct {
 	Ordinals []int32
 }
 
-// ClickHouseDCDRReplicasPerDC returns how many replicas of every shard each Member data center runs,
-// for shards of `replicas` replicas. A data center runs one replica per ordinal below replicas, so a
-// PlacementPolicy may already list ordinals for a later scale up. Every ordinal below replicas must
-// belong to exactly one data center.
+// ClickHouseDCDRReplicasPerDC returns how many replicas of every shard each Member data center
+// runs, for shards of `replicas` replicas.
 func ClickHouseDCDRReplicasPerDC(dataCenters []ClickHouseDCDRDataCenter, replicas int32) (map[string]int32, error) {
 	owner := map[int32]string{}
 	sizes := map[string]int32{}
@@ -303,8 +284,7 @@ func ClickHouseDCDRReplicasPerDC(dataCenters []ClickHouseDCDRDataCenter, replica
 	return sizes, nil
 }
 
-// ValidateDCDR checks the DC-DR specific constraints of the spec. dataCenters are the Member data
-// center names taken from the placement policy. It returns warnings for allowed but risky layouts.
+// ValidateDCDR checks the DC-DR specific constraints of the spec.
 func (c *ClickHouse) ValidateDCDR(dataCenters []string) ([]string, error) {
 	if !c.IsDCDRDistributed() {
 		return nil, nil
@@ -320,9 +300,8 @@ func (c *ClickHouse) ValidateDCDR(dataCenters []string) ([]string, error) {
 	if c.Spec.DisableSecurity {
 		return nil, fmt.Errorf("DC-DR requires authentication: spec.disableSecurity must be false")
 	}
-	// TLS: the hub issues the certificates (cert-manager on the hub), the operator copies their Secrets
-	// to every member data center. A spec.tls without an issuer (client CA refs only) has no server
-	// certificate for the cross-DC replication and Distributed links.
+	// TLS: the hub issues the certificates (cert-manager on the hub), the operator copies their
+	// Secrets to every member data center.
 	if c.Spec.TLS != nil && c.Spec.TLS.IssuerRef == nil {
 		return nil, fmt.Errorf("DC-DR with spec.tls requires spec.tls.issuerRef: the cross data center links need operator issued certificates")
 	}

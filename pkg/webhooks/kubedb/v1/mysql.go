@@ -312,9 +312,7 @@ func (w MySQLCustomWebhook) ValidateMySQL(mysql *dbapi.MySQL) error {
 	return w.validateDistributedMySQL(mysql)
 }
 
-// validateDistributedMySQL checks a distributed MySQL against its PlacementPolicy. A deletion in
-// progress is never blocked on the PlacementPolicy, so a policy deleted first cannot leave the CR
-// stuck behind its finalizer.
+// validateDistributedMySQL checks a distributed MySQL against its PlacementPolicy.
 func (w MySQLCustomWebhook) validateDistributedMySQL(mysql *dbapi.MySQL) error {
 	if !mysql.Spec.Distributed || mysql.DeletionTimestamp != nil {
 		return nil
@@ -333,11 +331,7 @@ func (w MySQLCustomWebhook) validateDistributedMySQL(mysql *dbapi.MySQL) error {
 	if !mysql.IsDCDRDistributed() {
 		return nil
 	}
-	// The PlacementPolicy's own structure is validated by its CRD and the petset webhook. Its
-	// vendored validator is tied to one petset version: the July one rejects the newer
-	// failoverPolicy.failoverGroupRef shape (no trigger), and so blocked every update of a DC-DR
-	// database on a lab whose PlacementPolicy CRD had been upgraded. Only the database's own
-	// requirements are checked here.
+	// The PlacementPolicy's own structure is validated by its CRD and the petset webhook.
 	if pp.Spec.ClusterSpreadConstraint.FailoverPolicy == nil {
 		return fmt.Errorf("PlacementPolicy %q must set clusterSpreadConstraint.failoverPolicy for DC-DR mysql", pp.Name)
 	}
@@ -354,7 +348,7 @@ func (w MySQLCustomWebhook) validateDistributedMySQL(mysql *dbapi.MySQL) error {
 		return err
 	}
 	// every Member data center runs its own Group Replication group, sized by its ordinals below
-	// spec.replicas
+	// spec.replicas.
 	sizes, err := dbapi.MySQLDCDRGroupSizes(placed, ptr.Deref(mysql.Spec.Replicas, 0))
 	if err != nil {
 		return fmt.Errorf("PlacementPolicy %q: %w", pp.Name, err)
@@ -428,8 +422,8 @@ var mySqlReservedVolumeMountPaths = []string{
 }
 
 func validateUpdate(obj, oldObj *dbapi.MySQL) error {
-	// The dr.kubedb.com/enabled annotation selects the DC-DR layout (per data center groups,
-	// PetSets and fencing): adding or removing it on a live database would switch the layout.
+	// The dr.kubedb.com/enabled annotation selects the DC-DR layout (per data center groups, PetSets
+	// and fencing): adding or removing it on a live database would switch the layout.
 	if oldObj.IsDCDRDistributed() != obj.IsDCDRDistributed() {
 		return fmt.Errorf("the %s annotation and spec.distributed of a DC-DR mysql are immutable", dbapi.DCDREnabledAnnotation)
 	}

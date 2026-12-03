@@ -24,7 +24,7 @@ import (
 )
 
 // MySQLDCDRSupportedOpsTypes are the ops request types with a DC-DR implementation, in the order
-// they are listed to users. The webhook and the ops-manager both refuse every other type.
+// they are listed to users.
 var MySQLDCDRSupportedOpsTypes = []MySQLOpsRequestType{
 	MySQLOpsRequestTypeHorizontalScaling,
 	MySQLOpsRequestTypeRestart,

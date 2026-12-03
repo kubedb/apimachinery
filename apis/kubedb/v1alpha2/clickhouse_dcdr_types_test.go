@@ -109,7 +109,7 @@ func TestClickHouseDCDRReplicasPerDC(t *testing.T) {
 	if err != nil || got["spoke-1"] != 2 || got["spoke-2"] != 2 {
 		t.Fatalf("2+2: got %v, %v", got, err)
 	}
-	// ordinals listed for a later scale up do not count yet, but every DC needs one below replicas
+	// ordinals listed for a later scale up do not count yet, but every DC needs one below replicas.
 	if got, err := ClickHouseDCDRReplicasPerDC([]ClickHouseDCDRDataCenter{{Name: "spoke-1", Ordinals: []int32{0, 2}}, {Name: "spoke-2", Ordinals: []int32{1, 3}}}, 2); err != nil || got["spoke-1"] != 1 || got["spoke-2"] != 1 {
 		t.Errorf("1+1 with spare ordinals: got %v, %v", got, err)
 	}

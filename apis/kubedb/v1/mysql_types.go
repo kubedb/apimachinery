@@ -74,7 +74,7 @@ type MySQLSpec struct {
 	// +optional
 	AutoOps AutoOpsSpec `json:"autoOps,omitempty"`
 
-	// Distributed if set true, manifestwork objects will be created instead of raw resources
+	// Distributed if set true, manifestwork objects will be created instead of raw resources.
 	// +optional
 	Distributed bool `json:"distributed,omitempty"`
 
@@ -114,8 +114,8 @@ type MySQLSpec struct {
 	// +optional
 	Configuration *ConfigurationSpec `json:"configuration,omitempty"`
 
-	// DisasterRecovery holds the cross data center DR options (used with spec.distributed and
-	// the dr.kubedb.com/enabled annotation).
+	// DisasterRecovery holds the cross data center DR options (used with spec.distributed and the
+	// dr.kubedb.com/enabled annotation).
 	// +optional
 	DisasterRecovery *MySQLDCDRSpec `json:"disasterRecovery,omitempty"`
 

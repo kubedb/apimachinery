@@ -111,7 +111,8 @@ func (w *ClickHouseCustomWebhook) ValidateUpdate(ctx context.Context, old, newOb
 		return nil, fmt.Errorf("expected an ClickHouse object but got %T", old)
 	}
 	// A DC-DR ClickHouse cannot be turned into a non DC-DR one (or the reverse): the per data center
-	// Keeper and shard PetSets, the replica names in every Keeper path and the Keeper ensemble depend on it.
+	// Keeper and shard PetSets, the replica names in every Keeper path and the Keeper ensemble depend
+	// on it.
 	if oldDB.IsDCDRDistributed() != db.IsDCDRDistributed() || (oldDB.IsDCDRDistributed() && oldDB.Spec.Distributed != db.Spec.Distributed) {
 		return nil, errors.New("spec.distributed and the dr.kubedb.com/enabled annotation of a DC-DR ClickHouse are immutable")
 	}
@@ -464,9 +465,7 @@ func (w *ClickHouseCustomWebhook) validateVolumesMountPaths(podTemplate *ofst.Po
 	return nil
 }
 
-// validateDistributedClickHouse checks a distributed ClickHouse against its PlacementPolicy. A deletion
-// in progress is never blocked on the PlacementPolicy, so a policy deleted first cannot leave the CR
-// stuck behind its finalizer.
+// validateDistributedClickHouse checks a distributed ClickHouse against its PlacementPolicy.
 func (w *ClickHouseCustomWebhook) validateDistributedClickHouse(db *olddbapi.ClickHouse) (admission.Warnings, error) {
 	if !db.Spec.Distributed || db.DeletionTimestamp != nil {
 		return nil, nil
@@ -485,10 +484,7 @@ func (w *ClickHouseCustomWebhook) validateDistributedClickHouse(db *olddbapi.Cli
 	return validateDCDRClickHouse(db, &pp)
 }
 
-// validateDCDRClickHouse checks a DC-DR ClickHouse against its PlacementPolicy. The PlacementPolicy
-// structure is validated by its CRD and the petset webhook; the vendored petset validator is not run
-// (it is tied to one petset version and refused every update of the MySQL/MariaDB DC-DR databases once
-// the lab PlacementPolicy CRD carried failoverGroupRef). Only the ClickHouse requirements are checked.
+// validateDCDRClickHouse checks a DC-DR ClickHouse against its PlacementPolicy.
 func validateDCDRClickHouse(db *olddbapi.ClickHouse, pp *psapi.PlacementPolicy) (admission.Warnings, error) {
 	csc := pp.Spec.ClusterSpreadConstraint
 	if csc == nil {
@@ -510,7 +506,7 @@ func validateDCDRClickHouse(db *olddbapi.ClickHouse, pp *psapi.PlacementPolicy) 
 	if err != nil {
 		return nil, err
 	}
-	// every shard has replicas in each Member data center, one per ordinal below cluster.replicas
+	// every shard has replicas in each Member data center, one per ordinal below cluster.replicas.
 	var replicas int32
 	if db.Spec.ClusterTopology.Cluster.Replicas != nil {
 		replicas = *db.Spec.ClusterTopology.Cluster.Replicas

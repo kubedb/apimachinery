@@ -121,9 +121,8 @@ func (w *MariaDBOpsRequestCustomWebhook) validateCreateOrUpdate(req *opsapi.Mari
 		return field.Invalid(field.NewPath("spec").Child("databaseRef"), req.Name, err.Error())
 	}
 
-	// A DC-DR MariaDB runs only the ops types with a DC-DR implementation; the ops-manager refuses
-	// the rest too, before pausing anything. Checked on create only, so requests admitted earlier
-	// can still have their status and finalizers updated.
+	// A DC-DR MariaDB runs only the ops types with a DC-DR implementation; the ops-manager refuses the
+	// rest too, before pausing anything.
 	if isCreate {
 		if why := opsapi.MariaDBDCDROpsRefusal(db, req); why != "" {
 			return field.Forbidden(field.NewPath("spec").Child("type"), why)
@@ -274,8 +273,7 @@ func (w *MariaDBOpsRequestCustomWebhook) validateMariaDBScalingOpsRequest(db *db
 			return errors.New("`spec.horizontalScaling.member` is required")
 		}
 		if db.IsDCDRDistributed() {
-			// Checked when the request is created. The request itself raises spec.replicas, so
-			// comparing again on its later (status) updates would reject its own progress.
+			// Checked when the request is created.
 			if !isCreate {
 				return nil
 			}
@@ -401,11 +399,7 @@ func (w *MariaDBOpsRequestCustomWebhook) validateMariaDBRotateAuthenticationOpsR
 	return nil
 }
 
-// validateMariaDBDCDRHorizontalScaling checks a HorizontalScaling of a DC-DR MariaDB. member is the
-// new total; the database's PlacementPolicy decides which data center each new ordinal belongs to,
-// so the user first adds the ordinals to that data center's distribution rule and then scales.
-// Every data center must end with 1 or an odd 3 to 9 Galera nodes. A scale down is allowed: the
-// per data center sizes it leaves are validated like a scale up's.
+// validateMariaDBDCDRHorizontalScaling checks a HorizontalScaling of a DC-DR MariaDB.
 func (w *MariaDBOpsRequestCustomWebhook) validateMariaDBDCDRHorizontalScaling(db *dbapi.MariaDB, member int32) error {
 	cur := ptr.Deref(db.Spec.Replicas, 0)
 	if member == cur {

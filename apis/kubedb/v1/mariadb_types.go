@@ -149,8 +149,8 @@ type MariaDBSpec struct {
 	// +optional
 	Distributed bool `json:"distributed,omitempty"`
 
-	// DisasterRecovery holds the cross data center DR options (used with spec.distributed and
-	// the dr.kubedb.com/enabled annotation).
+	// DisasterRecovery holds the cross data center DR options (used with spec.distributed and the
+	// dr.kubedb.com/enabled annotation).
 	// +optional
 	DisasterRecovery *MariaDBDCDRSpec `json:"disasterRecovery,omitempty"`
 }

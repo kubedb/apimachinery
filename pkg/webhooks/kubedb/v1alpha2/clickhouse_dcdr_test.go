@@ -40,8 +40,8 @@ func dcdrCH() (*olddbapi.ClickHouse, *psapi.PlacementPolicy) {
 		ClickHouseKeeper: &olddbapi.ClickHouseKeeper{Spec: &olddbapi.ClickHouseKeeperSpec{Replicas: ptr.To[int32](3)}},
 	}
 	pp := &psapi.PlacementPolicy{ObjectMeta: metav1.ObjectMeta{Name: "ch-dcdr"}}
-	// the failoverGroupRef shape decodes with an empty trigger into the vendored petset types; it
-	// must not be refused (lab 2026-11-15, MySQL/MariaDB)
+	// the failoverGroupRef shape decodes with an empty trigger into the vendored petset types; it must
+	// not be refused (lab 2026-11-15, MySQL/MariaDB).
 	pp.Spec.ClusterSpreadConstraint = &psapi.ClusterSpreadConstraint{
 		DistributionRules: []psapi.DistributionRule{
 			{ClusterName: "spoke-1", ReplicaIndices: []int32{0, 1}, Role: psapi.DCRoleMember},

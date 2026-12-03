@@ -70,8 +70,8 @@ type ClickHouseVersionSpec struct {
 	// ClickHouse Keeper Image
 	ClickHouseKeeper ClickHouseKeeperContainer `json:"clickHouseKeeper"`
 
-	// Coordinator is the clickhouse-coordinator sidecar image used by a DC-DR (distributed)
-	// ClickHouse in every Keeper and server pod. Only versions used for DC-DR need it.
+	// Coordinator is the clickhouse-coordinator sidecar image used by a DC-DR (distributed) ClickHouse
+	// in every Keeper and server pod.
 	// +optional
 	Coordinator ClickHouseVersionCoordinator `json:"coordinator,omitempty"`
 
@@ -107,7 +107,7 @@ type ClickHouseKeeperContainer struct {
 	Image string `json:"image"`
 }
 
-// ClickHouseVersionCoordinator is the clickhouse-coordinator sidecar image
+// ClickHouseVersionCoordinator is the clickhouse-coordinator sidecar image.
 type ClickHouseVersionCoordinator struct {
 	Image string `json:"image"`
 }

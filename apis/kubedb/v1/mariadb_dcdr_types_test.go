@@ -44,7 +44,7 @@ func TestMariaDBIsDCDRDistributed(t *testing.T) {
 	if !dcdrMariaDB(MariaDBModeGaleraCluster, true).IsDCDRDistributed() {
 		t.Error("distributed + annotation must be DC-DR")
 	}
-	// without the annotation, distributed keeps meaning one Galera cluster stretched over spokes
+	// without the annotation, distributed keeps meaning one Galera cluster stretched over spokes.
 	if dcdrMariaDB(MariaDBModeGaleraCluster, false).IsDCDRDistributed() {
 		t.Error("distributed without the annotation must not be DC-DR")
 	}

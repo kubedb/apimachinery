@@ -121,8 +121,7 @@ func (w *MySQLOpsRequestCustomWebhook) validateCreateOrUpdate(req *opsapi.MySQLO
 	}
 
 	// A DC-DR MySQL runs only the ops types with a DC-DR implementation; the ops-manager refuses the
-	// rest too, before pausing anything. Checked on create only, so requests admitted earlier can
-	// still have their status and finalizers updated.
+	// rest too, before pausing anything.
 	if isCreate {
 		if why := opsapi.MySQLDCDROpsRefusal(db, req); why != "" {
 			return field.Forbidden(field.NewPath("spec").Child("type"), why)
@@ -269,8 +268,7 @@ func (w *MySQLOpsRequestCustomWebhook) validateMySQLScalingOpsRequest(db *dbapi.
 			return errors.New("`spec.horizontalScaling.member` is required")
 		}
 		if db.IsDCDRDistributed() {
-			// Checked when the request is created. The request itself raises spec.replicas, so
-			// comparing again on its later (status) updates would reject its own progress.
+			// Checked when the request is created.
 			if !isCreate {
 				return nil
 			}
@@ -518,13 +516,10 @@ func (w *MySQLOpsRequestCustomWebhook) validateMySQLOpsRequest(obj, oldObj runti
 	return nil
 }
 
-// validateMySQLDCDRHorizontalScaling checks a HorizontalScaling of a DC-DR MySQL. member is the new
-// total; the database's PlacementPolicy decides which data center each new ordinal belongs to, so
-// the user first adds the ordinals to that data center's distribution rule and then scales. Every
-// data center must end with a group of 1 or 3 to 9 members.
+// validateMySQLDCDRHorizontalScaling checks a HorizontalScaling of a DC-DR MySQL.
 func (w *MySQLOpsRequestCustomWebhook) validateMySQLDCDRHorizontalScaling(db *dbapi.MySQL, member int32) error {
-	// A scale down is allowed: the per data center sizes it leaves are validated below like a
-	// scale up's (1 or 3 to 9 per data center, at least one with 3 or more).
+	// A scale down is allowed: the per data center sizes it leaves are validated below like a scale
+	// up's (1 or 3 to 9 per data center, at least one with 3 or more).
 	cur := ptr.Deref(db.Spec.Replicas, 0)
 	if member == cur {
 		return fmt.Errorf("spec.horizontalScaling.member=%d equals the current spec.replicas", member)

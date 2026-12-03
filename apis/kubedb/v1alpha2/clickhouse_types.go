@@ -133,12 +133,9 @@ type ClickHouseSpec struct {
 	// +optional
 	Archiver *Archiver `json:"archiver,omitempty"`
 
-	// Distributed if set true, the database is placed across OCM spoke clusters by the
-	// PlacementPolicy named in spec.clusterTopology.cluster.podTemplate.spec.podPlacementPolicy,
-	// and ManifestWork objects are created instead of raw resources. Together with the
-	// dr.kubedb.com/enabled=true annotation it makes a cross data center disaster recovery
-	// (DC-DR) deployment: per data center Keeper and shard PetSets, Keeper voters in the active
-	// data center and a Keeper learner in the standby data center.
+	// Distributed if set true, the database is placed across OCM spoke clusters by the PlacementPolicy
+	// named in spec.clusterTopology.cluster.podTemplate.spec.podPlacementPolicy, and ManifestWork
+	// objects are created instead of raw resources.
 	// +optional
 	Distributed bool `json:"distributed,omitempty"`
 

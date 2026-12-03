@@ -34642,26 +34642,26 @@ func schema_apimachinery_apis_kubedb_v1alpha2_ClickHouseDCDRSpec(ref common.Refe
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ClickHouseDCDRSpec holds the DC-DR options of a distributed ClickHouse. It only has an effect when spec.distributed is true and the DC-DR annotation (dr.kubedb.com/enabled=true) is set.",
+				Description: "ClickHouseDCDRSpec holds the DC-DR options of a distributed ClickHouse.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"fenceMarginSeconds": {
 						SchemaProps: spec.SchemaProps{
-							Description: "FenceMarginSeconds is how long the standby data center waits, after it holds the primary-DC Lease, before it promotes itself. It must cover the time the old active data center needs to fence itself once its marker is stale. Defaults to 15.",
+							Description: "FenceMarginSeconds is how long the standby data center waits, after it holds the primary-DC Lease, before it promotes itself.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
 					},
 					"maxLearnerLagZxid": {
 						SchemaProps: spec.SchemaProps{
-							Description: "MaxLearnerLagZxid is the largest number of Keeper transactions the standby learner may be behind the leader for the database to report itself protected. nil means 1000.",
+							Description: "MaxLearnerLagZxid is the largest number of Keeper transactions the standby learner may be behind the leader for the database to report itself protected.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"maxFetchLagSeconds": {
 						SchemaProps: spec.SchemaProps{
-							Description: "MaxFetchLagSeconds is the largest replication delay (system.replicas.absolute_delay) of a standby replica for the database to report itself protected. nil means 60.",
+							Description: "MaxFetchLagSeconds is the largest replication delay (system.replicas.absolute_delay) of a standby replica for the database to report itself protected.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
@@ -34703,7 +34703,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_ClickHouseDCStatus(ref common.Refe
 					},
 					"writable": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Writable is true when application users of this data center can write (the coordinator has removed the fence). It is only evidence when ObservedAt is fresh.",
+							Description: "Writable is true when application users of this data center can write (the coordinator has removed the fence).",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -34767,7 +34767,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_ClickHouseDCStatus(ref common.Refe
 					},
 					"detachedParts": {
 						SchemaProps: spec.SchemaProps{
-							Description: "DetachedParts is the number of parts in system.detached_parts of this data center's replicas. They are reported, never re-attached automatically.",
+							Description: "DetachedParts is the number of parts in system.detached_parts of this data center's replicas.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -34791,7 +34791,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_ClickHouseDisasterRecoveryStatus(r
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ClickHouseDisasterRecoveryStatus reports the DC-DR view of a distributed ClickHouse. The cross-DC decision is owned by the dr-controlplane primary-DC Lease; this status reflects it on the single ClickHouse object.",
+				Description: "ClickHouseDisasterRecoveryStatus reports the DC-DR view of a distributed ClickHouse.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"activeDC": {
@@ -34816,7 +34816,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_ClickHouseDisasterRecoveryStatus(r
 					},
 					"protected": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Protected reports whether the standby data center can take over within the lag budgets, as of a fresh observation: its learner and replicas follow the active data center. nil means unknown, which must be treated as unprotected.",
+							Description: "Protected reports whether the standby data center can take over within the lag budgets, as of a fresh observation: its learner and replicas follow the active data center.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -34865,7 +34865,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_ClickHouseDisasterRecoveryStatus(r
 					},
 					"dataAtRiskParts": {
 						SchemaProps: spec.SchemaProps{
-							Description: "DataAtRiskParts is the number of parts that existed only in the old active data center when the standby was promoted (dropped replica queue entries). It is the measured data loss of the last unplanned failover; 0 or unset after a planned switchover.",
+							Description: "DataAtRiskParts is the number of parts that existed only in the old active data center when the standby was promoted (dropped replica queue entries).",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -34917,7 +34917,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_ClickHouseKeeperMemberStatus(ref c
 				Properties: map[string]spec.Schema{
 					"id": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ID is the Keeper server id. Ids are never reused.",
+							Description: "ID is the Keeper server id.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int32",
@@ -35208,7 +35208,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_ClickHouseSpec(ref common.Referenc
 					},
 					"distributed": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Distributed if set true, the database is placed across OCM spoke clusters by the PlacementPolicy named in spec.clusterTopology.cluster.podTemplate.spec.podPlacementPolicy, and ManifestWork objects are created instead of raw resources. Together with the dr.kubedb.com/enabled=true annotation it makes a cross data center disaster recovery (DC-DR) deployment: per data center Keeper and shard PetSets, Keeper voters in the active data center and a Keeper learner in the standby data center.",
+							Description: "Distributed if set true, the database is placed across OCM spoke clusters by the PlacementPolicy named in spec.clusterTopology.cluster.podTemplate.spec.podPlacementPolicy, and ManifestWork objects are created instead of raw resources.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},

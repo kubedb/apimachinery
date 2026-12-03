@@ -35687,19 +35687,19 @@ func schema_apimachinery_apis_kubedb_v1_MariaDBDCDRSpec(ref common.ReferenceCall
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MariaDBDCDRSpec holds the cross data center disaster recovery (DC-DR) options of a distributed MariaDB Galera cluster. It only has an effect when spec.distributed is true and the DC-DR annotation (dr.kubedb.com/enabled=true) is set. Each Member data center then runs its own Galera cluster; one node of a passive data center pulls from the active one through an asynchronous GTID channel.",
+				Description: "MariaDBDCDRSpec holds the cross data center disaster recovery (DC-DR) options of a distributed MariaDB Galera cluster.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"bestEffortCrossDCLagTransactions": {
 						SchemaProps: spec.SchemaProps{
-							Description: "BestEffortCrossDCLagTransactions is the largest number of transactions a passive data center may be behind the active one for an automatic failover to be allowed. A failover that would exceed it is held back until it is overridden with an annotation. nil means no budget is enforced.",
+							Description: "BestEffortCrossDCLagTransactions is the largest number of transactions a passive data center may be behind the active one for an automatic failover to be allowed.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"channelConnectRetrySeconds": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ChannelConnectRetrySeconds is MASTER_CONNECT_RETRY of the cross-DC replication channel. Defaults to 5.",
+							Description: "ChannelConnectRetrySeconds is MASTER_CONNECT_RETRY of the cross-DC replication channel.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
@@ -35734,7 +35734,7 @@ func schema_apimachinery_apis_kubedb_v1_MariaDBDCStatus(ref common.ReferenceCall
 					},
 					"channelHolder": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ChannelHolder is the node of this data center that runs the cross-DC channel. Empty in the active data center.",
+							Description: "ChannelHolder is the node of this data center that runs the cross-DC channel.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -35748,7 +35748,7 @@ func schema_apimachinery_apis_kubedb_v1_MariaDBDCStatus(ref common.ReferenceCall
 					},
 					"writable": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Writable is true when the nodes of this data center have read_only=OFF. It is only evidence when WritableObservedAt is fresh.",
+							Description: "Writable is true when the nodes of this data center have read_only=OFF.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -35814,7 +35814,7 @@ func schema_apimachinery_apis_kubedb_v1_MariaDBDisasterRecoveryStatus(ref common
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MariaDBDisasterRecoveryStatus reports the per data center DC-DR view of a distributed MariaDB. The cross-DC decision is owned by the dr-controlplane primary-DC Lease; this status reflects it on the single MariaDB object.",
+				Description: "MariaDBDisasterRecoveryStatus reports the per data center DC-DR view of a distributed MariaDB.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"activeDC": {
@@ -35853,7 +35853,7 @@ func schema_apimachinery_apis_kubedb_v1_MariaDBDisasterRecoveryStatus(ref common
 					},
 					"protected": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Protected reports whether at least one Member data center other than the active one has its replication channel running (IO and SQL threads ON) within the lag budget, as of a fresh observation. nil means unknown, which must be treated as unprotected.",
+							Description: "Protected reports whether at least one Member data center other than the active one has its replication channel running (IO and SQL threads ON) within the lag budget, as of a fresh observation.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -37227,26 +37227,26 @@ func schema_apimachinery_apis_kubedb_v1_MySQLDCDRSpec(ref common.ReferenceCallba
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MySQLDCDRSpec holds the cross data center disaster recovery (DC-DR) options of a distributed MySQL. It only has an effect when spec.distributed is true and the DC-DR annotation (dr.kubedb.com/enabled=true) is set.",
+				Description: "MySQLDCDRSpec holds the cross data center disaster recovery (DC-DR) options of a distributed MySQL.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"bestEffortCrossDCLagTransactions": {
 						SchemaProps: spec.SchemaProps{
-							Description: "BestEffortCrossDCLagTransactions is the largest number of transactions (GTIDs) a passive data center may be behind the active one for an automatic failover to be allowed. A failover that would exceed it is held back until the operator overrides it with an annotation. nil means no budget is enforced.",
+							Description: "BestEffortCrossDCLagTransactions is the largest number of transactions (GTIDs) a passive data center may be behind the active one for an automatic failover to be allowed.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"channelRetryCount": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ChannelRetryCount is SOURCE_RETRY_COUNT of the cross-DC replication channel. The channel source is the active DC's primary Service, so a primary change on the active side is followed by retrying, not by reconfiguring. Defaults to 60.",
+							Description: "ChannelRetryCount is SOURCE_RETRY_COUNT of the cross-DC replication channel.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
 					},
 					"channelConnectRetrySeconds": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ChannelConnectRetrySeconds is SOURCE_CONNECT_RETRY of the cross-DC replication channel. Defaults to 5.",
+							Description: "ChannelConnectRetrySeconds is SOURCE_CONNECT_RETRY of the cross-DC replication channel.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
@@ -37288,7 +37288,7 @@ func schema_apimachinery_apis_kubedb_v1_MySQLDCStatus(ref common.ReferenceCallba
 					},
 					"writable": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Writable is true when this DC's primary has super_read_only=OFF. It is only evidence when WritableObservedAt is fresh.",
+							Description: "Writable is true when this DC's primary has super_read_only=OFF.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -37354,7 +37354,7 @@ func schema_apimachinery_apis_kubedb_v1_MySQLDisasterRecoveryStatus(ref common.R
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MySQLDisasterRecoveryStatus reports the per data center DC-DR view of a distributed MySQL. The cross-DC decision is owned by the dr-controlplane primary-DC Lease; this status reflects it on the single MySQL object.",
+				Description: "MySQLDisasterRecoveryStatus reports the per data center DC-DR view of a distributed MySQL.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"activeDC": {
@@ -37393,7 +37393,7 @@ func schema_apimachinery_apis_kubedb_v1_MySQLDisasterRecoveryStatus(ref common.R
 					},
 					"protected": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Protected reports whether at least one Member data center other than the active one has its replication channel running (IO and SQL threads ON) within the lag budget, as of a fresh observation. nil means unknown, which must be treated as unprotected.",
+							Description: "Protected reports whether at least one Member data center other than the active one has its replication channel running (IO and SQL threads ON) within the lag budget, as of a fresh observation.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -37554,7 +37554,7 @@ func schema_apimachinery_apis_kubedb_v1_MySQLSpec(ref common.ReferenceCallback) 
 					},
 					"distributed": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Distributed if set true, manifestwork objects will be created instead of raw resources",
+							Description: "Distributed if set true, manifestwork objects will be created instead of raw resources.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},

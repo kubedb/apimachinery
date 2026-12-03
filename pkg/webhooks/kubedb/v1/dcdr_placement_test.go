@@ -28,8 +28,7 @@ import (
 )
 
 // A PlacementPolicy in the failoverGroupRef shape decodes with an empty trigger into the vendored
-// petset types. It must not block a DC-DR MariaDB (lab 2026-11-15: every update was refused with
-// "trigger.scope must be Global or Group").
+// petset types.
 func TestValidateDCDRMariaDBFailoverGroupRefShape(t *testing.T) {
 	db := &dbapi.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "md", Namespace: "demo", Annotations: map[string]string{dbapi.DCDREnabledAnnotation: "true"}}}
 	db.Spec.Distributed = true

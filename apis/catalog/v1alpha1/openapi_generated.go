@@ -34407,7 +34407,7 @@ func schema_apimachinery_apis_catalog_v1alpha1_ClickHouseVersionCoordinator(ref 
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ClickHouseVersionCoordinator is the clickhouse-coordinator sidecar image",
+				Description: "ClickHouseVersionCoordinator is the clickhouse-coordinator sidecar image.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"image": {
@@ -34540,7 +34540,7 @@ func schema_apimachinery_apis_catalog_v1alpha1_ClickHouseVersionSpec(ref common.
 					},
 					"coordinator": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Coordinator is the clickhouse-coordinator sidecar image used by a DC-DR (distributed) ClickHouse in every Keeper and server pod. Only versions used for DC-DR need it.",
+							Description: "Coordinator is the clickhouse-coordinator sidecar image used by a DC-DR (distributed) ClickHouse in every Keeper and server pod.",
 							Default:     map[string]interface{}{},
 							Ref:         ref("kubedb.dev/apimachinery/apis/catalog/v1alpha1.ClickHouseVersionCoordinator"),
 						},

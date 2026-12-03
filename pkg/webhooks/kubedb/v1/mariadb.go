@@ -253,8 +253,8 @@ func (w MariaDBCustomWebhook) validateEnvsForAllContainers(db *dbapi.MariaDB) er
 
 func (w MariaDBCustomWebhook) validateUpdate(obj, oldObj *dbapi.MariaDB) error {
 	// The dr.kubedb.com/enabled annotation selects the DC-DR layout (one Galera cluster per data
-	// center) over the stretched Galera cluster: adding or removing it on a live database would
-	// switch the layout.
+	// center) over the stretched Galera cluster: adding or removing it on a live database would switch
+	// the layout.
 	if oldObj.IsDCDRDistributed() != obj.IsDCDRDistributed() {
 		return fmt.Errorf("the %s annotation and spec.distributed of a DC-DR mariadb are immutable", dbapi.DCDREnabledAnnotation)
 	}
@@ -491,16 +491,12 @@ func (w MariaDBCustomWebhook) ValidateMariaDB(mariadb *dbapi.MariaDB) error {
 }
 
 // validateDCDRMariaDB checks a DC-DR MariaDB against its PlacementPolicy: every Member data center
-// runs its own Galera cluster. A deletion in progress is never blocked on the PlacementPolicy.
+// runs its own Galera cluster.
 func validateDCDRMariaDB(db *dbapi.MariaDB, pp *psapi.PlacementPolicy) error {
 	if !db.IsDCDRDistributed() || db.DeletionTimestamp != nil {
 		return nil
 	}
-	// The PlacementPolicy's own structure is validated by its CRD and the petset webhook. Its
-	// vendored validator is tied to one petset version: the July one rejects the newer
-	// failoverPolicy.failoverGroupRef shape (no trigger), and so blocked every update of a DC-DR
-	// database on a lab whose PlacementPolicy CRD had been upgraded. Only the database's own
-	// requirements are checked here.
+	// The PlacementPolicy's own structure is validated by its CRD and the petset webhook.
 	if pp.Spec.ClusterSpreadConstraint.FailoverPolicy == nil {
 		return fmt.Errorf("PlacementPolicy %q must set clusterSpreadConstraint.failoverPolicy for DC-DR mariadb", pp.Name)
 	}
@@ -511,7 +507,7 @@ func validateDCDRMariaDB(db *dbapi.MariaDB, pp *psapi.PlacementPolicy) error {
 		}
 		placed = append(placed, dbapi.MySQLDCDRDataCenter{Name: r.ClusterName, Ordinals: r.ReplicaIndices})
 	}
-	// each data center runs one node per ordinal below spec.replicas
+	// each data center runs one node per ordinal below spec.replicas.
 	dataCenters, replicas, err := dbapi.MariaDBDCDRNodeCounts(placed, ptr.Deref(db.Spec.Replicas, 0))
 	if err != nil {
 		return fmt.Errorf("PlacementPolicy %q: %w", pp.Name, err)

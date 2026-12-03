@@ -24,7 +24,7 @@ import (
 )
 
 // MariaDBDCDRSupportedOpsTypes are the ops request types with a DC-DR implementation, in the order
-// they are listed to users. The webhook and the ops-manager both refuse every other type.
+// they are listed to users.
 var MariaDBDCDRSupportedOpsTypes = []MariaDBOpsRequestType{
 	MariaDBOpsRequestTypeHorizontalScaling,
 	MariaDBOpsRequestTypeRestart,
@@ -45,7 +45,7 @@ var mariadbDCDRNeverSupported = map[MariaDBOpsRequestType]string{
 }
 
 // MariaDBDCDROpsRefusal returns why a DC-DR MariaDB cannot run this ops request, or "" when it can
-// (or when the database is not DC-DR). The rules depend on the request and the database spec only.
+// (or when the database is not DC-DR).
 func MariaDBDCDROpsRefusal(db *dbapi.MariaDB, req *MariaDBOpsRequest) string {
 	if db == nil || req == nil || !db.IsDCDRDistributed() {
 		return ""
@@ -98,14 +98,7 @@ func MariaDBDCDROpsRefusal(db *dbapi.MariaDB, req *MariaDBOpsRequest) string {
 }
 
 // MariaDBDCDRTLSRefusal returns why a DC-DR MariaDB cannot take these TLS settings in a rolling
-// restart, or "". Galera encrypts its replication traffic with the server certificate
-// (wsrep_provider_options socket.ssl_*) and every node verifies its peers against the CA, so:
-//   - turning TLS on or off would need every node of a data center's Galera cluster restarted
-//     together (a full cluster bootstrap): a TLS and a non TLS node cannot form one cluster;
-//   - a new issuer may sign with a new CA, which the not yet restarted nodes reject, so a restarted
-//     node could not rejoin its cluster.
-//
-// Rotating the certificates, changing them (e.g. their SANs) and changing requireSSL roll safely.
+// restart, or "".
 func MariaDBDCDRTLSRefusal(db *dbapi.MariaDB, tc *MariaDBTLSSpec) string {
 	if db == nil || tc == nil {
 		return ""

@@ -23,8 +23,8 @@ import (
 	olddbapi "kubedb.dev/apimachinery/apis/kubedb/v1alpha2"
 )
 
-// ClickHouseDCDRSupportedOpsTypes are the ops request types with a DC-DR implementation, in the order
-// they are listed to users. The webhook and the ops-manager both refuse every other type.
+// ClickHouseDCDRSupportedOpsTypes are the ops request types with a DC-DR implementation, in the
+// order they are listed to users.
 var ClickHouseDCDRSupportedOpsTypes = []ClickHouseOpsRequestType{
 	ClickHouseOpsRequestTypeRestart,
 	ClickHouseOpsRequestTypeVerticalScaling,
@@ -41,8 +41,8 @@ var clickHouseDCDRNeverSupported = map[ClickHouseOpsRequestType]string{
 		"while the data of a DC-DR ClickHouse lives in the spoke clusters",
 }
 
-// ClickHouseDCDROpsRefusal returns why a DC-DR ClickHouse cannot run this ops request, or "" when it can
-// (or when the database is not DC-DR).
+// ClickHouseDCDROpsRefusal returns why a DC-DR ClickHouse cannot run this ops request, or "" when
+// it can (or when the database is not DC-DR).
 func ClickHouseDCDROpsRefusal(db *olddbapi.ClickHouse, req *ClickHouseOpsRequest) string {
 	if db == nil || req == nil || !db.IsDCDRDistributed() {
 		return ""

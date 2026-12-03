@@ -24,25 +24,19 @@ import (
 	meta_util "kmodules.xyz/client-go/meta"
 )
 
-// MySQLDCDRSpec holds the cross data center disaster recovery (DC-DR) options of a
-// distributed MySQL. It only has an effect when spec.distributed is true and the
-// DC-DR annotation (dr.kubedb.com/enabled=true) is set.
+// MySQLDCDRSpec holds the cross data center disaster recovery (DC-DR) options of a distributed
+// MySQL.
 type MySQLDCDRSpec struct {
-	// BestEffortCrossDCLagTransactions is the largest number of transactions (GTIDs) a passive
-	// data center may be behind the active one for an automatic failover to be allowed. A
-	// failover that would exceed it is held back until the operator overrides it with an
-	// annotation. nil means no budget is enforced.
+	// BestEffortCrossDCLagTransactions is the largest number of transactions (GTIDs) a passive data
+	// center may be behind the active one for an automatic failover to be allowed.
 	// +optional
 	BestEffortCrossDCLagTransactions *int64 `json:"bestEffortCrossDCLagTransactions,omitempty"`
 
-	// ChannelRetryCount is SOURCE_RETRY_COUNT of the cross-DC replication channel. The channel
-	// source is the active DC's primary Service, so a primary change on the active side is
-	// followed by retrying, not by reconfiguring. Defaults to 60.
+	// ChannelRetryCount is SOURCE_RETRY_COUNT of the cross-DC replication channel.
 	// +optional
 	ChannelRetryCount *int32 `json:"channelRetryCount,omitempty"`
 
 	// ChannelConnectRetrySeconds is SOURCE_CONNECT_RETRY of the cross-DC replication channel.
-	// Defaults to 5.
 	// +optional
 	ChannelConnectRetrySeconds *int32 `json:"channelConnectRetrySeconds,omitempty"`
 }
@@ -57,12 +51,10 @@ const (
 	MySQLDRPhaseDegraded    MySQLDRPhase = "Degraded"
 )
 
-// MySQLDisasterRecoveryStatus reports the per data center DC-DR view of a distributed
-// MySQL. The cross-DC decision is owned by the dr-controlplane primary-DC Lease; this status
-// reflects it on the single MySQL object.
+// MySQLDisasterRecoveryStatus reports the per data center DC-DR view of a distributed MySQL.
 type MySQLDisasterRecoveryStatus struct {
-	// ActiveDC is the data center that currently holds the primary DC Lease and runs the
-	// writable Group Replication primary.
+	// ActiveDC is the data center that currently holds the primary DC Lease and runs the writable
+	// Group Replication primary.
 	// +optional
 	ActiveDC string `json:"activeDC,omitempty"`
 
@@ -78,9 +70,9 @@ type MySQLDisasterRecoveryStatus struct {
 	// +optional
 	LastTransitionTime *metav1.Time `json:"lastTransitionTime,omitempty"`
 
-	// Protected reports whether at least one Member data center other than the active one has
-	// its replication channel running (IO and SQL threads ON) within the lag budget, as of a
-	// fresh observation. nil means unknown, which must be treated as unprotected.
+	// Protected reports whether at least one Member data center other than the active one has its
+	// replication channel running (IO and SQL threads ON) within the lag budget, as of a fresh
+	// observation.
 	// +optional
 	Protected *bool `json:"protected,omitempty"`
 
@@ -91,8 +83,8 @@ type MySQLDisasterRecoveryStatus struct {
 
 // MySQLDCStatus is one data center's local view inside a distributed MySQL.
 type MySQLDCStatus struct {
-	// ClusterName is the data center, named by its OCM managed cluster (the same clusterName
-	// used in the PlacementPolicy distributionRule).
+	// ClusterName is the data center, named by its OCM managed cluster (the same clusterName used in
+	// the PlacementPolicy distributionRule).
 	ClusterName string `json:"clusterName"`
 
 	// Role is Member or Arbiter.
@@ -103,8 +95,7 @@ type MySQLDCStatus struct {
 	// +optional
 	Primary string `json:"primary,omitempty"`
 
-	// Writable is true when this DC's primary has super_read_only=OFF. It is only evidence
-	// when WritableObservedAt is fresh.
+	// Writable is true when this DC's primary has super_read_only=OFF.
 	// +optional
 	Writable bool `json:"writable,omitempty"`
 
@@ -116,9 +107,9 @@ type MySQLDCStatus struct {
 	// +optional
 	OnlineMembers *int32 `json:"onlineMembers,omitempty"`
 
-	// ChannelState is the state of the cross-DC replication channel on this DC's primary:
-	// "Running" (IO and SQL threads ON), "Stopped", "Connecting", "Error" or "None" (the active
-	// DC has no channel).
+	// ChannelState is the state of the cross-DC replication channel on this DC's primary: "Running"
+	// (IO and SQL threads ON), "Stopped", "Connecting", "Error" or "None" (the active DC has no
+	// channel).
 	// +optional
 	ChannelState string `json:"channelState,omitempty"`
 
@@ -135,12 +126,12 @@ type MySQLDCStatus struct {
 	LagObservedAt *metav1.Time `json:"lagObservedAt,omitempty"`
 }
 
-// MySQLWritableObservationTTL is how long a MySQLDCStatus.WritableObservedAt stamp stays
-// usable as evidence; past it the DC is treated as having no confirmed writable primary.
+// MySQLWritableObservationTTL is how long a MySQLDCStatus.WritableObservedAt stamp stays usable as
+// evidence; past it the DC is treated as having no confirmed writable primary.
 const MySQLWritableObservationTTL = 5 * time.Minute
 
-// WritablePrimaryConfirmed reports whether this data center is positively observed, recently,
-// to hold a writable primary.
+// WritablePrimaryConfirmed reports whether this data center is positively observed, recently, to
+// hold a writable primary.
 func (d *MySQLDCStatus) WritablePrimaryConfirmed(now time.Time) bool {
 	if d == nil || !d.Writable || d.Primary == "" || d.WritableObservedAt == nil {
 		return false
@@ -148,8 +139,8 @@ func (d *MySQLDCStatus) WritablePrimaryConfirmed(now time.Time) bool {
 	return now.Sub(d.WritableObservedAt.Time) <= MySQLWritableObservationTTL
 }
 
-// IsDCDRDistributed reports whether this MySQL is a cross data center disaster recovery
-// deployment: a distributed database explicitly opted in with the DC-DR annotation.
+// IsDCDRDistributed reports whether this MySQL is a cross data center disaster recovery deployment:
+// a distributed database explicitly opted in with the DC-DR annotation.
 func (m MySQL) IsDCDRDistributed() bool {
 	return m.Spec.Distributed && m.Annotations[DCDREnabledAnnotation] == "true"
 }
@@ -164,20 +155,18 @@ func (m MySQL) GoverningServiceNameForDC(dc string) string {
 	return meta_util.NameWithSuffix(m.PetSetNameForDC(dc), "pods")
 }
 
-// PrimaryServiceNameForDC selects only the Group Replication primary of data center dc. The
-// passive DC uses the active DC's one as the source of its replication channel.
+// PrimaryServiceNameForDC selects only the Group Replication primary of data center dc.
 func (m MySQL) PrimaryServiceNameForDC(dc string) string {
 	return m.PetSetNameForDC(dc)
 }
 
-// ServerIDOffsetForDC is added to the pod ordinal based server_id so that the PetSets of two
-// data centers never collide. dcIndex is the position of the DC in the placement.
+// ServerIDOffsetForDC is added to the pod ordinal based server_id so that the PetSets of two data
+// centers never collide.
 func ServerIDOffsetForDC(dcIndex int) int {
 	return 100 * dcIndex
 }
 
-// ValidateDCDR checks the DC-DR specific constraints of the spec. dataCenters are the Member
-// data center names taken from the placement policy.
+// ValidateDCDR checks the DC-DR specific constraints of the spec.
 func (m MySQL) ValidateDCDR(dataCenters []string) error {
 	if !m.IsDCDRDistributed() {
 		return nil
@@ -214,10 +203,7 @@ type MySQLDCDRDataCenter struct {
 }
 
 // MySQLDCDRGroupSizes returns the Group Replication group size of every Member data center for a
-// database of `replicas` members. A data center runs one member per ordinal below replicas, so the
-// PlacementPolicy may already list ordinals for a later scale up (spec.replicas, changed by a
-// HorizontalScaling ops request, decides when they are used). Every ordinal below replicas must
-// belong to exactly one data center.
+// database of `replicas` members.
 func MySQLDCDRGroupSizes(dataCenters []MySQLDCDRDataCenter, replicas int32) (map[string]int32, error) {
 	owner := map[int32]string{}
 	sizes := map[string]int32{}
@@ -243,8 +229,7 @@ func MySQLDCDRGroupSizes(dataCenters []MySQLDCDRDataCenter, replicas int32) (map
 
 // ValidateDCDRGroupSizes checks the per data center group sizes: each Member data center runs a
 // group of 1 (a DR data center without HA, scaled up later) or of 3 to MySQLMaxGroupMembers
-// members, and at least one data center has a highly available group of 3 or more. A group of 2
-// is refused: losing either member loses its majority.
+// members, and at least one data center has a highly available group of 3 or more.
 func ValidateDCDRGroupSizes(sizes map[string]int32) error {
 	ha := false
 	for dc, n := range sizes {
