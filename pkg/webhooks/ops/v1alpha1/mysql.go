@@ -39,6 +39,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/mergepatch"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	"k8s.io/utils/ptr"
 	meta_util "kmodules.xyz/client-go/meta"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -119,19 +120,27 @@ func (w *MySQLOpsRequestCustomWebhook) validateCreateOrUpdate(req *opsapi.MySQLO
 		return field.Invalid(field.NewPath("spec").Child("databaseRef"), req.Name, err.Error())
 	}
 
+	// A DC-DR MySQL runs only the ops types with a DC-DR implementation; the ops-manager refuses the
+	// rest too, before pausing anything.
+	if isCreate {
+		if why := opsapi.MySQLDCDROpsRefusal(db, req); why != "" {
+			return field.Forbidden(field.NewPath("spec").Child("type"), why)
+		}
+	}
+
 	var allErr field.ErrorList
 
 	switch opsapi.MySQLOpsRequestType(req.GetRequestType()) {
 	case opsapi.MySQLOpsRequestTypeRestart:
 
 	case opsapi.MySQLOpsRequestTypeVerticalScaling:
-		if err := w.validateMySQLScalingOpsRequest(db, req); err != nil {
+		if err := w.validateMySQLScalingOpsRequest(db, req, isCreate); err != nil {
 			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("verticalScaling"),
 				req.Name,
 				err.Error()))
 		}
 	case opsapi.MySQLOpsRequestTypeHorizontalScaling:
-		if err := w.validateMySQLScalingOpsRequest(db, req); err != nil {
+		if err := w.validateMySQLScalingOpsRequest(db, req, isCreate); err != nil {
 			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("horizontalScaling"),
 				req.Name,
 				err.Error()))
@@ -246,7 +255,7 @@ func (w *MySQLOpsRequestCustomWebhook) validateMySQLUpdateVersionOpsRequest(db *
 	return nil
 }
 
-func (w *MySQLOpsRequestCustomWebhook) validateMySQLScalingOpsRequest(db *dbapi.MySQL, req *opsapi.MySQLOpsRequest) error {
+func (w *MySQLOpsRequestCustomWebhook) validateMySQLScalingOpsRequest(db *dbapi.MySQL, req *opsapi.MySQLOpsRequest, isCreate bool) error {
 	if req.Spec.Type == opsapi.MySQLOpsRequestTypeHorizontalScaling {
 		if req.Spec.HorizontalScaling == nil {
 			return errors.New("`spec.Scale.HorizontalScaling` field is nil")
@@ -254,6 +263,20 @@ func (w *MySQLOpsRequestCustomWebhook) validateMySQLScalingOpsRequest(db *dbapi.
 
 		if err := w.ensureMySQLGroupReplication(db); err != nil {
 			return err
+		}
+		hs := req.Spec.HorizontalScaling
+		if db.IsDCDRDistributed() {
+			// Checked when the request is created.
+			if !isCreate {
+				return nil
+			}
+			return w.validateMySQLDCDRHorizontalScaling(db, hs)
+		}
+		if len(hs.DataCenters) > 0 {
+			return errors.New("`spec.horizontalScaling.dataCenters` is only supported for a DC-DR MySQL")
+		}
+		if hs.Member == nil {
+			return errors.New("`spec.horizontalScaling.member` is required")
 		}
 
 		if int32(2) >= *req.Spec.HorizontalScaling.Member || int32(9) <= *req.Spec.HorizontalScaling.Member {
@@ -495,4 +518,26 @@ func (w *MySQLOpsRequestCustomWebhook) validateMySQLOpsRequest(obj, oldObj runti
 		return err
 	}
 	return nil
+}
+
+// validateMySQLDCDRHorizontalScaling checks a HorizontalScaling of a DC-DR MySQL: every data center
+// must end with a group of 1 or 3 to 9 members, at least one with 3 or more.
+func (w *MySQLOpsRequestCustomWebhook) validateMySQLDCDRHorizontalScaling(db *dbapi.MySQL, hs *opsapi.MySQLHorizontalScalingSpec) error {
+	targets, err := hs.DCDRTargets()
+	if err != nil {
+		return err
+	}
+	name, placed, err := getDCDRPlacement(w.DefaultClient, db.Spec.PodTemplate.Spec.PodPlacementPolicy)
+	if err != nil {
+		return err
+	}
+	placed, replicas, err := dcdrScale(placed, ptr.Deref(db.Spec.Replicas, 0), hs.Member, targets)
+	if err != nil {
+		return fmt.Errorf("PlacementPolicy %q: %w", name, err)
+	}
+	sizes, err := dbapi.MySQLDCDRGroupSizes(placed, replicas)
+	if err != nil {
+		return fmt.Errorf("PlacementPolicy %q: %w", name, err)
+	}
+	return dbapi.ValidateDCDRGroupSizes(sizes)
 }
