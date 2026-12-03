@@ -690,6 +690,9 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"kubedb.dev/apimachinery/apis/kubedb/v1.RedisAclSpec":                                        schema_apimachinery_apis_kubedb_v1_RedisAclSpec(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.RedisClusterSpec":                                    schema_apimachinery_apis_kubedb_v1_RedisClusterSpec(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.RedisConfiguration":                                  schema_apimachinery_apis_kubedb_v1_RedisConfiguration(ref),
+		"kubedb.dev/apimachinery/apis/kubedb/v1.RedisDCGroup":                                        schema_apimachinery_apis_kubedb_v1_RedisDCGroup(ref),
+		"kubedb.dev/apimachinery/apis/kubedb/v1.RedisDCStatus":                                       schema_apimachinery_apis_kubedb_v1_RedisDCStatus(ref),
+		"kubedb.dev/apimachinery/apis/kubedb/v1.RedisDisasterRecoveryStatus":                         schema_apimachinery_apis_kubedb_v1_RedisDisasterRecoveryStatus(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.RedisList":                                           schema_apimachinery_apis_kubedb_v1_RedisList(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.RedisSentinel":                                       schema_apimachinery_apis_kubedb_v1_RedisSentinel(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.RedisSentinelList":                                   schema_apimachinery_apis_kubedb_v1_RedisSentinelList(ref),
@@ -40186,6 +40189,199 @@ func schema_apimachinery_apis_kubedb_v1_RedisConfiguration(ref common.ReferenceC
 	}
 }
 
+func schema_apimachinery_apis_kubedb_v1_RedisDCGroup(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "RedisDCGroup is one Member data center of a distributed Redis or RedisSentinel and the replica indices the PlacementPolicy gives it.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"DC": {
+						SchemaProps: spec.SchemaProps{
+							Description: "DC is the data center, the OCM managed cluster name.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"Ordinals": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Ordinals are the replica indices of the data center, sorted. The data center runs len(Ordinals) pods (per shard in Cluster mode).",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: 0,
+										Type:    []string{"integer"},
+										Format:  "int32",
+									},
+								},
+							},
+						},
+					},
+				},
+				Required: []string{"DC", "Ordinals"},
+			},
+		},
+	}
+}
+
+func schema_apimachinery_apis_kubedb_v1_RedisDCStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "RedisDCStatus is the state of one data center of a distributed Redis.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"clusterName": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ClusterName is the data center, named by its OCM managed cluster.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"role": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Role is Active or Standby.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"master": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Master is the pod of this data center that the other pods of the data center replicate from: the writable master in the active data center, and the pod that replicates across data centers in a standby data center. In Cluster mode it is empty.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"writable": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Writable is true when Master was observed to accept writes.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"writableObservedAt": {
+						SchemaProps: spec.SchemaProps{
+							Description: "WritableObservedAt is when Writable was last established by probing Master.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"linkStatus": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LinkStatus is the state of the cross data center replication link of a standby data center: up, down or syncing. It is empty for the active data center.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"lagBytes": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LagBytes is how far this data center is behind the active data center, as the difference of master_repl_offset.",
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
+					"lagObservedAt": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LagObservedAt is when LagBytes was last successfully measured.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"notReadyPods": {
+						SchemaProps: spec.SchemaProps{
+							Description: "NotReadyPods names the pods of this data center that do not answer or do not replicate from the pod they should.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
+									},
+								},
+							},
+						},
+					},
+					"healthy": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Healthy is true when every pod of this data center answers and replicates from the pod it should.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+				},
+				Required: []string{"clusterName"},
+			},
+		},
+		Dependencies: []string{
+			"k8s.io/apimachinery/pkg/apis/meta/v1.Time"},
+	}
+}
+
+func schema_apimachinery_apis_kubedb_v1_RedisDisasterRecoveryStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "RedisDisasterRecoveryStatus is the per data center view of a distributed Redis. It follows the shape of the Postgres DC-DR status.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"activeDC": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ActiveDC is the data center that runs the writable master.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"phase": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Phase is the overall cross data center state.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"dataCenters": {
+						SchemaProps: spec.SchemaProps{
+							Description: "DataCenters is the per data center view, one entry per Member data center.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("kubedb.dev/apimachinery/apis/kubedb/v1.RedisDCStatus"),
+									},
+								},
+							},
+						},
+					},
+					"lastTransitionTime": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LastTransitionTime is when ActiveDC last changed.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"protected": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Protected reports whether at least one standby data center replicates from the active data center with its link up, as of the last observation. nil means unknown, which must be treated as unprotected.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"protectionMessage": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ProtectionMessage explains the current value of Protected.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+				},
+			},
+		},
+		Dependencies: []string{
+			"k8s.io/apimachinery/pkg/apis/meta/v1.Time", "kubedb.dev/apimachinery/apis/kubedb/v1.RedisDCStatus"},
+	}
+}
+
 func schema_apimachinery_apis_kubedb_v1_RedisList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -40462,6 +40658,13 @@ func schema_apimachinery_apis_kubedb_v1_RedisSentinelSpec(ref common.ReferenceCa
 							Ref:         ref("kmodules.xyz/client-go/api/v1.HealthCheckSpec"),
 						},
 					},
+					"distributed": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Distributed, if set true, runs the sentinel pods on the OCM managed (spoke) clusters listed in the PlacementPolicy referenced by spec.podTemplate.spec.podPlacementPolicy. The operator then ships the offshoot objects (RBAC, Secrets, ServiceExports) to those clusters as ManifestWorks instead of creating them directly.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
 				},
 				Required: []string{"version"},
 			},
@@ -40679,6 +40882,13 @@ func schema_apimachinery_apis_kubedb_v1_RedisSpec(ref common.ReferenceCallback) 
 							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1.Archiver"),
 						},
 					},
+					"distributed": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Distributed, if set true, runs the database pods on the OCM managed (spoke) clusters listed in the PlacementPolicy referenced by spec.podTemplate.spec.podPlacementPolicy. The operator then ships the offshoot objects (RBAC, Secrets, ServiceExports) to those clusters as ManifestWorks instead of creating them directly.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
 				},
 				Required: []string{"version"},
 			},
@@ -40727,11 +40937,17 @@ func schema_apimachinery_apis_kubedb_v1_RedisStatus(ref common.ReferenceCallback
 							Ref: ref("kubedb.dev/apimachinery/apis/kubedb/v1.Age"),
 						},
 					},
+					"disasterRecovery": {
+						SchemaProps: spec.SchemaProps{
+							Description: "DisasterRecovery reports the per data center state of a distributed Redis.",
+							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1.RedisDisasterRecoveryStatus"),
+						},
+					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"kmodules.xyz/client-go/api/v1.Condition", "kubedb.dev/apimachinery/apis/kubedb/v1.Age"},
+			"kmodules.xyz/client-go/api/v1.Condition", "kubedb.dev/apimachinery/apis/kubedb/v1.Age", "kubedb.dev/apimachinery/apis/kubedb/v1.RedisDisasterRecoveryStatus"},
 	}
 }
 

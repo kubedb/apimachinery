@@ -144,6 +144,9 @@ func (w RedisCustomWebhook) ValidateUpdate(ctx context.Context, oldObj, newObj r
 	if err := validateRedisUpdate(redis, oldRedis); err != nil {
 		return nil, fmt.Errorf("%v", err)
 	}
+	if err := validateDistributedImmutable("redis", oldRedis.Spec.Distributed, redis.Spec.Distributed); err != nil {
+		return nil, err
+	}
 
 	err = w.ValidateRedis(redis)
 	return nil, err
@@ -197,6 +200,7 @@ func validateRedisUpdate(obj, oldObj *dbapi.Redis) error {
 	preconditions := meta_util.PreConditionSet{
 		Set: sets.New[string](
 			"spec.storageType",
+			"spec.distributed",
 		),
 	}
 	// Once the database has been initialized, don't let update the "spec.init" section
@@ -390,7 +394,7 @@ func (w RedisCustomWebhook) ValidateRedis(redis *dbapi.Redis) error {
 		}
 	}
 
-	return nil
+	return w.validateDistributedRedis(redis)
 }
 
 func ValidateForSentinel(kbClient client.Client, redis *dbapi.Redis) error {

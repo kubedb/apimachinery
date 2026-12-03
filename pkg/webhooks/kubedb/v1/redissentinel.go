@@ -142,6 +142,9 @@ func (w RedisSentinelCustomWebhook) ValidateUpdate(ctx context.Context, oldObj, 
 	if err := validateSentinelUpdate(sentinel, oldRedisSentinel); err != nil {
 		return nil, fmt.Errorf("%v", err)
 	}
+	if err := validateDistributedImmutable("redis sentinel", oldRedisSentinel.Spec.Distributed, sentinel.Spec.Distributed); err != nil {
+		return nil, err
+	}
 	return nil, w.ValidateSentinel(sentinel)
 }
 
@@ -168,6 +171,7 @@ func validateSentinelUpdate(obj, oldObj *dbapi.RedisSentinel) error {
 	preconditions := meta_util.PreConditionSet{
 		Set: sets.New[string](
 			"spec.storageType",
+			"spec.distributed",
 		),
 	}
 
@@ -273,7 +277,7 @@ func (w RedisSentinelCustomWebhook) ValidateSentinel(sentinel *dbapi.RedisSentin
 		}
 	}
 
-	return nil
+	return w.validateDistributedSentinel(sentinel)
 }
 
 func validateSentinelEnvsForAllContainers(sentinel *dbapi.RedisSentinel) error {
