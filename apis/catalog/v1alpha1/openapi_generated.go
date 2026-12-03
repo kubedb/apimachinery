@@ -35477,7 +35477,7 @@ func schema_apimachinery_apis_catalog_v1alpha1_ElasticsearchVersionCoordinator(r
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ElasticsearchVersionCoordinator is the Elasticsearch DC-DR coordinator image",
+				Description: "ElasticsearchVersionCoordinator is the Elasticsearch DC-DR coordinator image.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"image": {
@@ -35784,7 +35784,7 @@ func schema_apimachinery_apis_catalog_v1alpha1_ElasticsearchVersionSpec(ref comm
 					},
 					"coordinator": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Coordinator is the DC-DR coordinator image (es-coordinator). It runs as a sidecar in the master-eligible pods of a distributed DC-DR Elasticsearch and fences the data center unless the dr-controlplane marker and the hub's write permit both name it.",
+							Description: "Coordinator is the DC-DR coordinator image (es-coordinator).",
 							Default:     map[string]interface{}{},
 							Ref:         ref("kubedb.dev/apimachinery/apis/catalog/v1alpha1.ElasticsearchVersionCoordinator"),
 						},
@@ -41651,7 +41651,7 @@ func schema_apimachinery_apis_catalog_v1alpha1_RabbitMQVersionCoordinator(ref co
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "RabbitMQVersionCoordinator is the rabbitmq-coordinator sidecar image",
+				Description: "RabbitMQVersionCoordinator is the rabbitmq-coordinator sidecar image.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"image": {
@@ -41811,7 +41811,7 @@ func schema_apimachinery_apis_catalog_v1alpha1_RabbitMQVersionSpec(ref common.Re
 					},
 					"coordinator": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Coordinator is the rabbitmq-coordinator sidecar image used by a DC-DR (distributed) RabbitMQ in every node pod. Only versions used for DC-DR need it.",
+							Description: "Coordinator is the rabbitmq-coordinator sidecar image used by a DC-DR (distributed) RabbitMQ in every node pod.",
 							Default:     map[string]interface{}{},
 							Ref:         ref("kubedb.dev/apimachinery/apis/catalog/v1alpha1.RabbitMQVersionCoordinator"),
 						},

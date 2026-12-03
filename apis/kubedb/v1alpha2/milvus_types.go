@@ -64,7 +64,6 @@ type MilvusSpec struct {
 	MetaStorage *MetaStorageSpec `json:"metaStorage,omitempty"`
 
 	// ObjectStorage contains specification for druid to connect to the object storage.
-	// Required unless spec.distributed is set; a DC-DR Milvus sets it per data center.
 	// +optional
 	ObjectStorage *ObjectStorageSpec `json:"objectStorage,omitempty"`
 
@@ -157,17 +156,14 @@ type MilvusSpec struct {
 	// +optional
 	Archiver *Archiver `json:"archiver,omitempty"`
 
-	// Distributed deploys this Milvus for cross data center disaster recovery (DC-DR): one
-	// complete Milvus per Member data center of the PlacementPolicy named by
-	// spec.podTemplate.spec.podPlacementPolicy, delivered to the spoke clusters with OCM
-	// ManifestWorks and linked by Milvus CDC. It is unrelated to spec.topology.mode Distributed,
-	// which selects the Milvus deployment mode inside each data center. spec.disasterRecovery
-	// holds the per data center storage. spec.objectStorage is then the object storage shared by
-	// the data centers that do not set their own; each uses its own root path in it.
+	// Distributed deploys this Milvus for cross data center disaster recovery (DC-DR): one complete
+	// Milvus per Member data center of the PlacementPolicy named by
+	// spec.podTemplate.spec.podPlacementPolicy, delivered to the spoke clusters with OCM ManifestWorks
+	// and linked by Milvus CDC.
 	// +optional
 	Distributed bool `json:"distributed,omitempty"`
 
-	// DisasterRecovery holds the DC-DR options. Required when Distributed is true.
+	// DisasterRecovery holds the DC-DR options.
 	// +optional
 	DisasterRecovery *MilvusDCDRSpec `json:"disasterRecovery,omitempty"`
 }
@@ -526,8 +522,8 @@ type MilvusStatus struct {
 	// +optional
 	Conditions []kmapi.Condition `json:"conditions,omitempty"`
 
-	// DisasterRecovery reports the cross data center (DC-DR) state of a Milvus with
-	// spec.distributed set.
+	// DisasterRecovery reports the cross data center (DC-DR) state of a Milvus with spec.distributed
+	// set.
 	// +optional
 	DisasterRecovery *MilvusDisasterRecoveryStatus `json:"disasterRecovery,omitempty"`
 }

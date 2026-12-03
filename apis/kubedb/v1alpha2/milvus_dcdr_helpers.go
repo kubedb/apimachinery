@@ -26,12 +26,10 @@ import (
 )
 
 const (
-	// MilvusDCDRClusterNameLabel is the OCM spoke cluster (data center) label on the pods of a
-	// per data center PetSet.
+	// MilvusDCDRClusterNameLabel is the OCM spoke cluster (data center) label on the pods of a per
+	// data center PetSet.
 	MilvusDCDRClusterNameLabel = "open-cluster-management.io/cluster-name"
-	// MilvusDCDRActiveLabel marks the proxy (or standalone) pods of the active data center. The
-	// spoke agent sets it once its data center is the writable primary and removes it when it
-	// fences, so the client Service <db> resolves only to the active data center.
+	// MilvusDCDRActiveLabel marks the proxy (or standalone) pods of the active data center.
 	MilvusDCDRActiveLabel = "dr.kubedb.com/active"
 
 	MilvusDCDRSwitchoverToAnnotation           = "dr.kubedb.com/switchover-to"
@@ -42,19 +40,16 @@ const (
 	MilvusDCDRAcceptFailoverDataLossAnnotation = "dr.kubedb.com/accept-failover-data-loss"
 	MilvusDCDRAcceptRebuildDataLossAnnotation  = "dr.kubedb.com/accept-rebuild-data-loss"
 	MilvusDCDRRebuildHoldAnnotation            = "dr.kubedb.com/rebuild-hold"
-	// MilvusDCDRStoppedDCAnnotation lists data centers whose Milvus PetSets the operator keeps
-	// at zero replicas (comma separated). Set by the orchestrator during a rebuild.
+	// MilvusDCDRStoppedDCAnnotation lists data centers whose Milvus PetSets the operator keeps at zero
+	// replicas (comma separated).
 	MilvusDCDRStoppedDCAnnotation = "dr.kubedb.com/stopped-dc"
-	// MilvusDCDRStoppedCDCAnnotation lists data centers whose CDC the operator keeps at zero
-	// replicas, so a seed runs before replication starts.
+	// MilvusDCDRStoppedCDCAnnotation lists data centers whose CDC the operator keeps at zero replicas,
+	// so a seed runs before replication starts.
 	MilvusDCDRStoppedCDCAnnotation = "dr.kubedb.com/stopped-cdc"
 
-	// MilvusDCDRDMLChannelNum is rootCoord.dmlChannelNum of every data center. CDC needs the same
-	// physical channel count on every cluster.
+	// MilvusDCDRDMLChannelNum is rootCoord.dmlChannelNum of every data center.
 	MilvusDCDRDMLChannelNum = 16
 	// MilvusDCDRReplicationUser is the Milvus user CDC connects to the peer data centers with.
-	// A replication connection cannot be changed once it is set, so it uses its own user whose
-	// password never rotates, instead of the root user.
 	MilvusDCDRReplicationUser = "kubedb_cdc"
 	// MilvusDCDRDefaultMaxFailoverLagSeconds is the default of MaxFailoverLagSeconds.
 	MilvusDCDRDefaultMaxFailoverLagSeconds = int64(30)
@@ -66,7 +61,6 @@ const (
 )
 
 // IsDCDR reports whether this Milvus is deployed for cross data center disaster recovery.
-// It is unrelated to IsDistributed, which reports the deployment mode inside a data center.
 func (m *Milvus) IsDCDR() bool {
 	return m.Spec.Distributed
 }
@@ -96,15 +90,15 @@ func (m *Milvus) DCDRDataCenterNames() []string {
 	return names
 }
 
-// DCDRSharedObjectStorage reports whether a data center uses spec.objectStorage, under the
-// root path <rootPath>/<dc>, instead of its own object storage.
+// DCDRSharedObjectStorage reports whether a data center uses spec.objectStorage, under the root
+// path <rootPath>/<dc>, instead of its own object storage.
 func (m *Milvus) DCDRSharedObjectStorage(dc string) bool {
 	spec := m.DCDRDataCenter(dc)
 	return spec != nil && spec.ObjectStorage == nil && m.Spec.ObjectStorage != nil
 }
 
-// ForDataCenter returns a copy of this Milvus whose meta and object storage are those of one
-// data center. Everything else, names included, is unchanged.
+// ForDataCenter returns a copy of this Milvus whose meta and object storage are those of one data
+// center.
 func (m *Milvus) ForDataCenter(dc string) (*Milvus, error) {
 	spec := m.DCDRDataCenter(dc)
 	if spec == nil {
@@ -118,8 +112,7 @@ func (m *Milvus) ForDataCenter(dc string) (*Milvus, error) {
 	return out, nil
 }
 
-// DCDRClusterID is the Milvus cluster id (msgChannel.chanNamePrefix.cluster) of one data
-// center. It also prefixes the data center's physical channel names, so it must never change.
+// DCDRClusterID is the Milvus cluster id (msgChannel.chanNamePrefix.cluster) of one data center.
 func (m *Milvus) DCDRClusterID(dc string) string {
 	return sanitizeClusterID(m.Name + "-" + dc)
 }
@@ -174,7 +167,8 @@ func (m *Milvus) DCDRServiceAddress(dc string) string {
 	return fmt.Sprintf("%s.%s.svc.%s:%d", m.DCDRServiceName(dc), m.Namespace, kubedb.KubeSliceDomainSuffix, kubedb.MilvusGrpcPort)
 }
 
-// DCDRClientAddress is the cross cluster address clients use; it resolves to the active data center.
+// DCDRClientAddress is the cross cluster address clients use; it resolves to the active data
+// center.
 func (m *Milvus) DCDRClientAddress() string {
 	return fmt.Sprintf("%s.%s.svc.%s:%d", m.ServiceName(), m.Namespace, kubedb.KubeSliceDomainSuffix, kubedb.MilvusGrpcPort)
 }

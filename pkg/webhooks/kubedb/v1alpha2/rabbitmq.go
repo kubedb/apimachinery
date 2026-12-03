@@ -296,9 +296,7 @@ func (w *RabbitMQCustomWebhook) validateVolumesMountPaths(podTemplate *ofst.PodT
 	return nil
 }
 
-// validateDistributedRabbitMQ checks a distributed RabbitMQ against its PlacementPolicy. A deletion
-// in progress is never blocked on the PlacementPolicy, so a policy deleted first cannot leave the
-// CR stuck behind its finalizer.
+// validateDistributedRabbitMQ checks a distributed RabbitMQ against its PlacementPolicy.
 func (w *RabbitMQCustomWebhook) validateDistributedRabbitMQ(ctx context.Context, db *olddbapi.RabbitMQ) (admission.Warnings, error) {
 	if !db.Spec.Distributed || db.DeletionTimestamp != nil {
 		return nil, nil
@@ -314,9 +312,7 @@ func (w *RabbitMQCustomWebhook) validateDistributedRabbitMQ(ctx context.Context,
 	return validateDCDRRabbitMQ(db, &pp)
 }
 
-// validateDCDRRabbitMQ checks a distributed RabbitMQ against its PlacementPolicy. The
-// PlacementPolicy structure is validated by its CRD and the petset webhook; only the RabbitMQ
-// requirements are checked here (the vendored petset validator is tied to one petset version).
+// validateDCDRRabbitMQ checks a distributed RabbitMQ against its PlacementPolicy.
 func validateDCDRRabbitMQ(db *olddbapi.RabbitMQ, pp *psapi.PlacementPolicy) (admission.Warnings, error) {
 	csc := pp.Spec.ClusterSpreadConstraint
 	if csc == nil {

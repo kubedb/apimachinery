@@ -26,24 +26,12 @@ import (
 )
 
 // RabbitMQ cross data center disaster recovery (DC-DR), shovel outbox design.
-//
-// One RabbitMQ object (spec.distributed=true plus the dr.kubedb.com/enabled=true annotation, which
-// the operator sets when the PlacementPolicy has a failoverPolicy) runs one self-contained RabbitMQ
-// cluster per Member data center. Quorum queues and the metadata store never cross a data center.
-// The active data center (decided by the dr-controlplane primary-DC Lease) takes client traffic and
-// copies every message of an application exchange into an outbox queue; a dynamic shovel in the
-// standby data center drains the outbox into the same exchange there. The rabbitmq-coordinator
-// sidecar fences a data center whose marker does not name it: it revokes the vhost permissions of
-// every application user and closes their connections. Delivery across a data center change is
-// at least once (acknowledgements are not replicated) and an unplanned failover loses the outbox
-// backlog.
 
-// RabbitMQDCDRSpec holds the DC-DR options of a distributed RabbitMQ. It only has an effect when
-// spec.distributed is true and the DC-DR annotation (dr.kubedb.com/enabled=true) is set.
+// RabbitMQDCDRSpec holds the DC-DR options of a distributed RabbitMQ.
 type RabbitMQDCDRSpec struct {
 	// MaxLagMessages is the largest outbox backlog (messages not yet copied to the standby data
-	// center) for the database to report itself protected and for an automatic failover to be
-	// allowed without the dr.kubedb.com/accept-failover-data-loss annotation. nil means 1000.
+	// center) for the database to report itself protected and for an automatic failover to be allowed
+	// without the dr.kubedb.com/accept-failover-data-loss annotation.
 	// +optional
 	MaxLagMessages *int64 `json:"maxLagMessages,omitempty"`
 }
@@ -52,7 +40,7 @@ const (
 	RabbitMQDCDRDefaultMaxLagMessages int64 = 1000
 
 	// RabbitMQDCDRLinkUser is the internal user the standby data center's shovels use to read the
-	// active data center's outbox queues. It is never fenced.
+	// active data center's outbox queues.
 	RabbitMQDCDRLinkUser = "kubedb-dcdr-link"
 	// RabbitMQDCDROutboxPrefix prefixes the outbox queue of every replicated exchange.
 	RabbitMQDCDROutboxPrefix = "dr.outbox."
@@ -81,8 +69,6 @@ const (
 )
 
 // RabbitMQDisasterRecoveryStatus reports the per data center DC-DR view of a distributed RabbitMQ.
-// The cross-DC decision is owned by the dr-controlplane primary-DC Lease; this status reflects it on
-// the single RabbitMQ object.
 type RabbitMQDisasterRecoveryStatus struct {
 	// ActiveDC is the data center that currently holds the primary DC Lease and takes client traffic.
 	// +optional
@@ -102,7 +88,7 @@ type RabbitMQDisasterRecoveryStatus struct {
 
 	// Protected reports whether a standby data center has a running shovel for every replicated
 	// exchange and the outbox backlog is within spec.disasterRecovery.maxLagMessages, as of a fresh
-	// observation. nil means unknown, which must be treated as unprotected.
+	// observation.
 	// +optional
 	Protected *bool `json:"protected,omitempty"`
 
@@ -110,8 +96,8 @@ type RabbitMQDisasterRecoveryStatus struct {
 	// +optional
 	ProtectionMessage string `json:"protectionMessage,omitempty"`
 
-	// PermittedDC is the data center the hub last wrote the permit for, with the Lease it was
-	// written under. The coordinator opens a data center only for a permit that matches the Lease.
+	// PermittedDC is the data center the hub last wrote the permit for, with the Lease it was written
+	// under.
 	// +optional
 	PermittedDC string `json:"permittedDC,omitempty"`
 
@@ -122,16 +108,16 @@ type RabbitMQDisasterRecoveryStatus struct {
 
 // RabbitMQDCStatus is one data center's local view inside a distributed RabbitMQ.
 type RabbitMQDCStatus struct {
-	// ClusterName is the data center, named by its OCM managed cluster (the same clusterName used
-	// in the PlacementPolicy distributionRule).
+	// ClusterName is the data center, named by its OCM managed cluster (the same clusterName used in
+	// the PlacementPolicy distributionRule).
 	ClusterName string `json:"clusterName"`
 
 	// Role is Member or Arbiter.
 	// +optional
 	Role string `json:"role,omitempty"`
 
-	// Writable is true when the application users of this data center have their permissions
-	// (the coordinator reports it open).
+	// Writable is true when the application users of this data center have their permissions (the
+	// coordinator reports it open).
 	// +optional
 	Writable bool `json:"writable,omitempty"`
 
@@ -143,8 +129,8 @@ type RabbitMQDCStatus struct {
 	// +optional
 	NodesReady *int32 `json:"nodesReady,omitempty"`
 
-	// OutboxMessages is the number of messages in this data center's outbox queues that the
-	// standby has not copied yet. Only set for the active data center.
+	// OutboxMessages is the number of messages in this data center's outbox queues that the standby
+	// has not copied yet.
 	// +optional
 	OutboxMessages *int64 `json:"outboxMessages,omitempty"`
 
@@ -153,8 +139,8 @@ type RabbitMQDCStatus struct {
 	// +optional
 	LinkState string `json:"linkState,omitempty"`
 
-	// NeedsReseed is true when this data center returned after an unplanned failover and keeps its
-	// own messages: it stays fenced until the dr.kubedb.com/reseed annotation approves a reseed.
+	// NeedsReseed is true when this data center returned after an unplanned failover and keeps its own
+	// messages: it stays fenced until the dr.kubedb.com/reseed annotation approves a reseed.
 	// +optional
 	NeedsReseed bool `json:"needsReseed,omitempty"`
 
@@ -177,8 +163,8 @@ func (r *RabbitMQ) IsDCDRDistributed() bool {
 	return r.Spec.Distributed && r.Annotations[v1.DCDREnabledAnnotation] == "true"
 }
 
-// DCDRPlacementPolicyName is the PlacementPolicy that places a DC-DR RabbitMQ: the one named in
-// its pod template.
+// DCDRPlacementPolicyName is the PlacementPolicy that places a DC-DR RabbitMQ: the one named in its
+// pod template.
 func (r *RabbitMQ) DCDRPlacementPolicyName() string {
 	if ppp := r.Spec.PodTemplate.Spec.PodPlacementPolicy; ppp != nil {
 		return ppp.Name
@@ -191,14 +177,12 @@ func (r *RabbitMQ) PetSetNameForDC(dc string) string {
 	return meta_util.NameWithSuffix(r.OffshootName(), dc)
 }
 
-// GoverningServiceNameForDC is the headless Service of the PetSet of data center dc. RabbitMQ
-// peer discovery lists its endpoints, so the clusters of two data centers never see each other.
+// GoverningServiceNameForDC is the headless Service of the PetSet of data center dc.
 func (r *RabbitMQ) GoverningServiceNameForDC(dc string) string {
 	return meta_util.NameWithSuffix(r.PetSetNameForDC(dc), "pods")
 }
 
-// ServiceNameForDC is the client Service (AMQP and management) of data center dc. It is exported
-// to the slice, so the hub and the other data center reach it by its slice DNS name.
+// ServiceNameForDC is the client Service (AMQP and management) of data center dc.
 func (r *RabbitMQ) ServiceNameForDC(dc string) string {
 	return r.PetSetNameForDC(dc)
 }
@@ -208,8 +192,7 @@ func (r *RabbitMQ) ClusterNameForDC(dc string) string {
 	return r.PetSetNameForDC(dc)
 }
 
-// ErlangCookieSecretNameForDC is the Erlang cookie of data center dc. A different cookie per data
-// center makes an accidental cross data center join fail at the distribution handshake.
+// ErlangCookieSecretNameForDC is the Erlang cookie of data center dc.
 func (r *RabbitMQ) ErlangCookieSecretNameForDC(dc string) string {
 	return meta_util.NameWithSuffix(r.PetSetNameForDC(dc), "erlang-cookie")
 }
@@ -224,8 +207,8 @@ func (r *RabbitMQ) DCDRLinkSecretName() string {
 	return meta_util.NameWithSuffix(r.OffshootName(), "dcdr-link")
 }
 
-// CoordinatorLeaseNameForDC is the Lease the coordinator sidecars of data center dc elect a
-// leader with.
+// CoordinatorLeaseNameForDC is the Lease the coordinator sidecars of data center dc elect a leader
+// with.
 func (r *RabbitMQ) CoordinatorLeaseNameForDC(dc string) string {
 	return meta_util.NameWithSuffix(r.PetSetNameForDC(dc), "rmq-coordinator")
 }
@@ -248,8 +231,7 @@ type RabbitMQDCDRDataCenter struct {
 }
 
 // RabbitMQDCDRNodesPerDC returns the cluster size of every Member data center for a database of
-// `replicas` nodes: the number of its ordinals below replicas. Every ordinal below replicas must be
-// placed exactly once and every data center needs at least one node.
+// `replicas` nodes: the number of its ordinals below replicas.
 func RabbitMQDCDRNodesPerDC(dataCenters []RabbitMQDCDRDataCenter, replicas int32) (map[string]int32, error) {
 	owner := map[int32]string{}
 	sizes := map[string]int32{}
@@ -278,12 +260,11 @@ func RabbitMQDCDRNodesPerDC(dataCenters []RabbitMQDCDRDataCenter, replicas int32
 	return sizes, nil
 }
 
-// RabbitMQDCDRMaxNameLength keeps <name>-<dc>-pods and the slice service names within the
-// KubeSlice label limits.
+// RabbitMQDCDRMaxNameLength keeps <name>-<dc>-pods and the slice service names within the KubeSlice
+// label limits.
 const RabbitMQDCDRMaxNameLength = 30
 
-// ValidateDCDR checks the DC-DR specific constraints of the spec. dataCenters are the Member data
-// center names taken from the placement policy. It returns warnings for allowed but risky layouts.
+// ValidateDCDR checks the DC-DR specific constraints of the spec.
 func (r *RabbitMQ) ValidateDCDR(dataCenters []string, nodes map[string]int32) ([]string, error) {
 	if !r.Spec.Distributed {
 		return nil, nil
@@ -317,7 +298,7 @@ func (r *RabbitMQ) ValidateDCDR(dataCenters []string, nodes map[string]int32) ([
 	for _, dc := range dataCenters {
 		n := nodes[dc]
 		if n > 0 && n%2 == 0 {
-			// quorum queues and the metadata store need a majority inside the data center
+			// quorum queues and the metadata store need a majority inside the data center.
 			warnings = append(warnings, fmt.Sprintf("data center %q runs %d nodes: an even cluster tolerates no more failures than one node fewer", dc, n))
 		}
 		if n == 1 {

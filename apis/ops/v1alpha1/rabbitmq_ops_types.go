@@ -101,10 +101,7 @@ type RabbitMQHorizontalScalingSpec struct {
 	// Number of node
 	Node *int32 `json:"node,omitempty"`
 
-	// DataCenters scales individual data centers of a distributed DC-DR RabbitMQ. Each entry sets
-	// that data center's local node count; data centers not listed are left unchanged. Use this
-	// instead of Node for a DC-DR cluster, where each data center runs its own self-contained
-	// RabbitMQ cluster and is scaled independently.
+	// DataCenters scales individual data centers of a distributed DC-DR RabbitMQ.
 	// +optional
 	DataCenters []RabbitMQHorizontalScalingDC `json:"dataCenters,omitempty"`
 }

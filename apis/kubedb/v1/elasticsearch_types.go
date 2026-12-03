@@ -65,12 +65,6 @@ type ElasticsearchSpec struct {
 	Replicas *int32 `json:"replicas,omitempty"`
 
 	// Distributed if set true, manifestwork objects will be created instead of raw resources.
-	// A distributed Elasticsearch is expanded by the operator into one self-contained Elasticsearch
-	// cluster per Member data center for cross data center disaster recovery (DC-DR). The active
-	// cluster holds the leader indices and takes writes; every standby cluster follows it with
-	// Cross-Cluster Replication (CCR). Each PetSet is placed by the PlacementPolicy its pod
-	// template names: spec.podTemplate.spec.podPlacementPolicy for a combined Elasticsearch,
-	// spec.topology.<role>.podTemplate.spec.podPlacementPolicy for each role in topology mode.
 	// +optional
 	Distributed bool `json:"distributed,omitempty"`
 
@@ -421,10 +415,7 @@ const (
 )
 
 // ElasticsearchDisasterRecoveryStatus reports the per data center DC-DR view of a distributed
-// Elasticsearch. Elasticsearch DC-DR is active/passive: exactly one data center is the write
-// cluster, chosen by the dr-controlplane primary-DC Lease, and Cross-Cluster Replication (CCR)
-// asynchronously follows its leader indices from the standby. This status reflects that decision
-// on the single Elasticsearch object.
+// Elasticsearch.
 type ElasticsearchDisasterRecoveryStatus struct {
 	// ActiveDC is the data center that currently holds the primary DC Lease and takes client writes.
 	// +optional
@@ -442,12 +433,9 @@ type ElasticsearchDisasterRecoveryStatus struct {
 	// +optional
 	LastTransitionTime *metav1.Time `json:"lastTransitionTime,omitempty"`
 
-	// Protected reports whether the active data center's protected indices currently have a
-	// complete, freshly observed CCR copy in a standby data center: every leader user index has
-	// an active follower and every follower shard has read from the leader recently.
-	//
-	// nil means unknown, which is NOT the same as false: the hub could not establish the
-	// protection state this cycle. Treat unknown as unprotected before a planned operation.
+	// Protected reports whether the active data center's protected indices currently have a complete,
+	// freshly observed CCR copy in a standby data center: every leader user index has an active
+	// follower and every follower shard has read from the leader recently.
 	// +optional
 	Protected *bool `json:"protected,omitempty"`
 
@@ -456,8 +444,8 @@ type ElasticsearchDisasterRecoveryStatus struct {
 	// +optional
 	ProtectionMessage string `json:"protectionMessage,omitempty"`
 
-	// Promotion records the progress of the most recent follower promotion, so a promotion that
-	// is interrupted (operator restart, timeout) resumes from the last completed step instead of
+	// Promotion records the progress of the most recent follower promotion, so a promotion that is
+	// interrupted (operator restart, timeout) resumes from the last completed step instead of
 	// repeating irreversible calls.
 	// +optional
 	Promotion *ElasticsearchDRPromotion `json:"promotion,omitempty"`
@@ -500,12 +488,11 @@ type ElasticsearchDRPromotion struct {
 
 // ElasticsearchDCStatus is one data center's local view inside a distributed Elasticsearch.
 type ElasticsearchDCStatus struct {
-	// ClusterName is the data center, named by its OCM managed cluster (the same
-	// clusterName used in the PlacementPolicy distributionRule).
+	// ClusterName is the data center, named by its OCM managed cluster (the same clusterName used in
+	// the PlacementPolicy distributionRule).
 	ClusterName string `json:"clusterName"`
 
-	// Role is Member or Arbiter. An Arbiter DC holds only the dr-controlplane etcd member
-	// and no Elasticsearch.
+	// Role is Member or Arbiter.
 	// +optional
 	Role string `json:"role,omitempty"`
 
@@ -517,10 +504,9 @@ type ElasticsearchDCStatus struct {
 	// +optional
 	NodesReady *int32 `json:"nodesReady,omitempty"`
 
-	// FollowLagOps is this DC's cross-DC CCR follow lag behind the active DC, in operations
-	// (the leader_global_checkpoint minus follower_global_checkpoint gap from the CCR follow
-	// stats, taken as the max across this DC's follower indices). Nil when this DC is the active
-	// write cluster.
+	// FollowLagOps is this DC's cross-DC CCR follow lag behind the active DC, in operations (the
+	// leader_global_checkpoint minus follower_global_checkpoint gap from the CCR follow stats, taken
+	// as the max across this DC's follower indices).
 	// +optional
 	FollowLagOps *int64 `json:"followLagOps,omitempty"`
 
@@ -528,19 +514,16 @@ type ElasticsearchDCStatus struct {
 	// +optional
 	Healthy bool `json:"healthy,omitempty"`
 
-	// WritableObservedAt is when Writable was last established by an actual write probe of this
-	// DC's cluster, as opposed to assumed from the Lease. Anything that reads Writable as evidence
-	// must pair it with a fresh stamp here.
+	// WritableObservedAt is when Writable was last established by an actual write probe of this DC's
+	// cluster, as opposed to assumed from the Lease.
 	// +optional
 	WritableObservedAt *metav1.Time `json:"writableObservedAt,omitempty"`
 
-	// ClusterUUID is the Elasticsearch cluster UUID observed in this DC. Each Member DC runs an
-	// independent cluster, so the UUIDs differ.
+	// ClusterUUID is the Elasticsearch cluster UUID observed in this DC.
 	// +optional
 	ClusterUUID string `json:"clusterUUID,omitempty"`
 
-	// ObservedAt is when the hub last read this DC's cluster over REST. FollowLagOps, NodesReady
-	// and ClusterUUID are only as fresh as this stamp.
+	// ObservedAt is when the hub last read this DC's cluster over REST.
 	// +optional
 	ObservedAt *metav1.Time `json:"observedAt,omitempty"`
 

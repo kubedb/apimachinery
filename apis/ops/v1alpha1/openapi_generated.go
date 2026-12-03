@@ -36190,7 +36190,7 @@ func schema_apimachinery_apis_ops_v1alpha1_ElasticsearchHorizontalScalingSpec(re
 					},
 					"dataCenters": {
 						SchemaProps: spec.SchemaProps{
-							Description: "DataCenters scales individual data centers of a distributed DC-DR Elasticsearch. Each entry sets that data center's local node count; data centers not listed are left unchanged. Use this instead of Node for a DC-DR cluster, where each data center runs its own self-contained Elasticsearch cluster and is scaled independently.",
+							Description: "DataCenters scales individual data centers of a distributed DC-DR Elasticsearch.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -45324,7 +45324,7 @@ func schema_apimachinery_apis_ops_v1alpha1_RabbitMQHorizontalScalingSpec(ref com
 					},
 					"dataCenters": {
 						SchemaProps: spec.SchemaProps{
-							Description: "DataCenters scales individual data centers of a distributed DC-DR RabbitMQ. Each entry sets that data center's local node count; data centers not listed are left unchanged. Use this instead of Node for a DC-DR cluster, where each data center runs its own self-contained RabbitMQ cluster and is scaled independently.",
+							Description: "DataCenters scales individual data centers of a distributed DC-DR RabbitMQ.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{

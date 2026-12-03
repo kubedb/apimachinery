@@ -34075,7 +34075,7 @@ func schema_apimachinery_apis_kubedb_v1_ElasticsearchDCStatus(ref common.Referen
 					},
 					"role": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Role is Member or Arbiter. An Arbiter DC holds only the dr-controlplane etcd member and no Elasticsearch.",
+							Description: "Role is Member or Arbiter.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -34096,7 +34096,7 @@ func schema_apimachinery_apis_kubedb_v1_ElasticsearchDCStatus(ref common.Referen
 					},
 					"followLagOps": {
 						SchemaProps: spec.SchemaProps{
-							Description: "FollowLagOps is this DC's cross-DC CCR follow lag behind the active DC, in operations (the leader_global_checkpoint minus follower_global_checkpoint gap from the CCR follow stats, taken as the max across this DC's follower indices). Nil when this DC is the active write cluster.",
+							Description: "FollowLagOps is this DC's cross-DC CCR follow lag behind the active DC, in operations (the leader_global_checkpoint minus follower_global_checkpoint gap from the CCR follow stats, taken as the max across this DC's follower indices).",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -34110,20 +34110,20 @@ func schema_apimachinery_apis_kubedb_v1_ElasticsearchDCStatus(ref common.Referen
 					},
 					"writableObservedAt": {
 						SchemaProps: spec.SchemaProps{
-							Description: "WritableObservedAt is when Writable was last established by an actual write probe of this DC's cluster, as opposed to assumed from the Lease. Anything that reads Writable as evidence must pair it with a fresh stamp here.",
+							Description: "WritableObservedAt is when Writable was last established by an actual write probe of this DC's cluster, as opposed to assumed from the Lease.",
 							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
 						},
 					},
 					"clusterUUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ClusterUUID is the Elasticsearch cluster UUID observed in this DC. Each Member DC runs an independent cluster, so the UUIDs differ.",
+							Description: "ClusterUUID is the Elasticsearch cluster UUID observed in this DC.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"observedAt": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ObservedAt is when the hub last read this DC's cluster over REST. FollowLagOps, NodesReady and ClusterUUID are only as fresh as this stamp.",
+							Description: "ObservedAt is when the hub last read this DC's cluster over REST.",
 							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
 						},
 					},
@@ -34206,7 +34206,7 @@ func schema_apimachinery_apis_kubedb_v1_ElasticsearchDisasterRecoveryStatus(ref 
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ElasticsearchDisasterRecoveryStatus reports the per data center DC-DR view of a distributed Elasticsearch. Elasticsearch DC-DR is active/passive: exactly one data center is the write cluster, chosen by the dr-controlplane primary-DC Lease, and Cross-Cluster Replication (CCR) asynchronously follows its leader indices from the standby. This status reflects that decision on the single Elasticsearch object.",
+				Description: "ElasticsearchDisasterRecoveryStatus reports the per data center DC-DR view of a distributed Elasticsearch.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"activeDC": {
@@ -34245,7 +34245,7 @@ func schema_apimachinery_apis_kubedb_v1_ElasticsearchDisasterRecoveryStatus(ref 
 					},
 					"protected": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Protected reports whether the active data center's protected indices currently have a complete, freshly observed CCR copy in a standby data center: every leader user index has an active follower and every follower shard has read from the leader recently.\n\nnil means unknown, which is NOT the same as false: the hub could not establish the protection state this cycle. Treat unknown as unprotected before a planned operation.",
+							Description: "Protected reports whether the active data center's protected indices currently have a complete, freshly observed CCR copy in a standby data center: every leader user index has an active follower and every follower shard has read from the leader recently.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -34517,7 +34517,7 @@ func schema_apimachinery_apis_kubedb_v1_ElasticsearchSpec(ref common.ReferenceCa
 					},
 					"distributed": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Distributed if set true, manifestwork objects will be created instead of raw resources. A distributed Elasticsearch is expanded by the operator into one self-contained Elasticsearch cluster per Member data center for cross data center disaster recovery (DC-DR). The active cluster holds the leader indices and takes writes; every standby cluster follows it with Cross-Cluster Replication (CCR). Each PetSet is placed by the PlacementPolicy its pod template names: spec.podTemplate.spec.podPlacementPolicy for a combined Elasticsearch, spec.topology.<role>.podTemplate.spec.podPlacementPolicy for each role in topology mode.",
+							Description: "Distributed if set true, manifestwork objects will be created instead of raw resources.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},

@@ -21,31 +21,25 @@ import (
 	ofstv2 "kmodules.xyz/offshoot-api/api/v2"
 )
 
-// MilvusDCDRSpec holds the cross data center disaster recovery (DC-DR) options of a Milvus
-// with spec.distributed set. Every Member data center of the PlacementPolicy named by
-// spec.podTemplate.spec.podPlacementPolicy runs its own complete Milvus with its own meta etcd
-// and object storage. The data center that holds the dr-controlplane primary-DC Lease is the
-// primary; the others are standbys that receive its write-ahead log through Milvus CDC.
+// MilvusDCDRSpec holds the cross data center disaster recovery (DC-DR) options of a Milvus with
+// spec.distributed set.
 type MilvusDCDRSpec struct {
 	// DataCenters holds the storage of each Member data center, one entry per data center.
-	// Each data center needs its own meta etcd and its own bucket or root path.
 	// +kubebuilder:validation:MinItems=2
 	DataCenters []MilvusDataCenterSpec `json:"dataCenters"`
 
-	// CDC configures the CDC pod that runs in every data center. It always runs one replica.
+	// CDC configures the CDC pod that runs in every data center.
 	// +optional
 	CDC *MilvusCDCSpec `json:"cdc,omitempty"`
 
 	// MaxFailoverLagSeconds is the largest replication lag, in seconds, a standby may have been
 	// observed with for an unplanned failover to promote it without the
-	// dr.kubedb.com/accept-failover-data-loss annotation. Defaults to 30.
+	// dr.kubedb.com/accept-failover-data-loss annotation.
 	// +optional
 	MaxFailoverLagSeconds *int64 `json:"maxFailoverLagSeconds,omitempty"`
 
-	// MaxRebuildLossSeconds is the largest span, in seconds, of writes that a returning old
-	// primary holds and the new primary never received, which an automatic rebuild may discard.
-	// A larger span waits for the dr.kubedb.com/accept-rebuild-data-loss annotation. Defaults to 0:
-	// any unreplicated write blocks the automatic rebuild.
+	// MaxRebuildLossSeconds is the largest span, in seconds, of writes that a returning old primary
+	// holds and the new primary never received, which an automatic rebuild may discard.
 	// +optional
 	MaxRebuildLossSeconds *int64 `json:"maxRebuildLossSeconds,omitempty"`
 }
@@ -56,13 +50,10 @@ type MilvusDataCenterSpec struct {
 	// PlacementPolicy distribution rule).
 	Name string `json:"name"`
 
-	// MetaStorage is the meta etcd of this data center. It must be externally managed and
-	// reachable from this data center's pods and from the hub.
+	// MetaStorage is the meta etcd of this data center.
 	MetaStorage *MetaStorageSpec `json:"metaStorage"`
 
-	// ObjectStorage is the object storage of this data center. Its bucket or root path must
-	// differ from every other data center's. When it is omitted, the data center uses
-	// spec.objectStorage under its own root path, <rootPath>/<name>.
+	// ObjectStorage is the object storage of this data center.
 	// +optional
 	ObjectStorage *ObjectStorageSpec `json:"objectStorage,omitempty"`
 }
@@ -98,8 +89,7 @@ const (
 	MilvusReplicationRoleUnknown MilvusReplicationRole = "Unknown"
 )
 
-// MilvusDisasterRecoveryStatus reports the per data center DC-DR view of a Milvus. The cross-DC
-// decision is owned by the dr-controlplane primary-DC Lease; this status reflects it.
+// MilvusDisasterRecoveryStatus reports the per data center DC-DR view of a Milvus.
 type MilvusDisasterRecoveryStatus struct {
 	// ActiveDC is the data center that holds the primary-DC Lease.
 	// +optional
@@ -118,7 +108,7 @@ type MilvusDisasterRecoveryStatus struct {
 	LastTransitionTime *metav1.Time `json:"lastTransitionTime,omitempty"`
 
 	// Protected reports whether a standby data center receives the primary's WAL within the lag
-	// budget, as of a fresh observation. nil means unknown, which must be treated as unprotected.
+	// budget, as of a fresh observation.
 	// +optional
 	Protected *bool `json:"protected,omitempty"`
 
@@ -126,13 +116,11 @@ type MilvusDisasterRecoveryStatus struct {
 	// +optional
 	ProtectionMessage string `json:"protectionMessage,omitempty"`
 
-	// LastProtectedAt is when a standby was last observed caught up within the lag budget. An
-	// unplanned failover relies on it when the old primary can no longer be reached.
+	// LastProtectedAt is when a standby was last observed caught up within the lag budget.
 	// +optional
 	LastProtectedAt *metav1.Time `json:"lastProtectedAt,omitempty"`
 
-	// Promotion records the last promotion of a data center. It is kept after the promotion so
-	// that a rebuild of the old primary knows what was lost.
+	// Promotion records the last promotion of a data center.
 	// +optional
 	Promotion *MilvusDRPromotion `json:"promotion,omitempty"`
 
@@ -162,8 +150,8 @@ type MilvusDCStatus struct {
 	// +optional
 	LastSeenAt *metav1.Time `json:"lastSeenAt,omitempty"`
 
-	// LagSeconds is how far this standby's replicated WAL is behind the current time, using the
-	// oldest channel. Unset on the primary.
+	// LagSeconds is how far this standby's replicated WAL is behind the current time, using the oldest
+	// channel.
 	// +optional
 	LagSeconds *int64 `json:"lagSeconds,omitempty"`
 
@@ -185,8 +173,7 @@ type MilvusDRPromotion struct {
 	// +optional
 	From string `json:"from,omitempty"`
 
-	// Forced is true for an unplanned failover (force promote). The old primary then needs a
-	// rebuild before it can follow the new primary.
+	// Forced is true for an unplanned failover (force promote).
 	// +optional
 	Forced bool `json:"forced,omitempty"`
 
@@ -195,12 +182,11 @@ type MilvusDRPromotion struct {
 	Time *metav1.Time `json:"time,omitempty"`
 
 	// FromLastSeenAt is when the hub last reached the old primary before a forced promotion.
-	// Writes it took after the salvage checkpoints and before this time were lost.
 	// +optional
 	FromLastSeenAt *metav1.Time `json:"fromLastSeenAt,omitempty"`
 
 	// SalvageCheckpoints are the last positions the promoted data center received from the old
-	// primary, per channel. Writes after them were lost by the failover.
+	// primary, per channel.
 	// +optional
 	SalvageCheckpoints []MilvusReplicateCheckpoint `json:"salvageCheckpoints,omitempty"`
 }

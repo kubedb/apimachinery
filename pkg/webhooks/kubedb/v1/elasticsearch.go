@@ -557,10 +557,7 @@ func (w *ElasticsearchCustomWebhook) validateSecureConfig(db *dbapi.Elasticsearc
 	return nil
 }
 
-// validateDistributed checks the cross data center (DC-DR) settings of a distributed
-// Elasticsearch. DC-DR expands the CR into one cluster per Member DC linked by cross-cluster
-// replication: Elastic CCR on Elastic Stack, which needs a CCR-capable license on every
-// cluster, or the Apache-licensed cross-cluster-replication plugin on OpenSearch 2.x and later.
+// validateDistributed checks the cross data center (DC-DR) settings of a distributed Elasticsearch.
 func (w *ElasticsearchCustomWebhook) validateDistributed(db *dbapi.Elasticsearch, esVersion *catalogapi.ElasticsearchVersion) error {
 	if !db.Spec.Distributed {
 		return nil
@@ -582,13 +579,12 @@ func (w *ElasticsearchCustomWebhook) validateDistributed(db *dbapi.Elasticsearch
 		return fmt.Errorf("'spec.distributed' is only supported for ElasticsearchVersion with distribution %s or %s, ElasticsearchVersion %s uses %s",
 			catalogapi.ElasticsearchDistroElasticStack, catalogapi.ElasticsearchDistroOpenSearch, esVersion.Name, esVersion.Spec.Distribution)
 	}
-	// Every per-DC child runs the es-coordinator sidecar, which fences its data center. External
-	// members are clusters the operator does not create, so they bring their own.
+	// Every per-DC child runs the es-coordinator sidecar, which fences its data center.
 	if db.Annotations["dr.kubedb.com/external-members"] != "true" && esVersion.Spec.Coordinator.Image == "" {
 		return fmt.Errorf("'spec.distributed' needs a DC-DR coordinator: ElasticsearchVersion %s has no spec.coordinator.image", esVersion.Name)
 	}
-	// Per-DC child names are <db>-<dc>; their PetSet pods are <db>-<dc>[-<role>]-<ordinal>, which
-	// must stay a valid DNS label. Reserve room for the DC name, role suffix and ordinal.
+	// Per-DC child names are <db>-<dc>; their PetSet pods are <db>-<dc>[-<role>]-<ordinal>, which must
+	// stay a valid DNS label.
 	if len(db.Name) > 30 {
 		return fmt.Errorf("distributed Elasticsearch name %q is too long: at most 30 characters, so per data center names stay valid DNS labels", db.Name)
 	}
@@ -622,24 +618,24 @@ func esTopologyRoleList(t *dbapi.ElasticsearchClusterTopology) []esTopologyRole 
 	return out
 }
 
-// esRolePlacement is the PlacementPolicy one PetSet's pod template names (a topology role's, or
-// the combined PetSet's), with its failoverPolicy as stored (compared as raw JSON, so fields this
-// API version does not know, such as failoverGroupRef, still count).
+// esRolePlacement is the PlacementPolicy one PetSet's pod template names (a topology role's, or the
+// combined PetSet's), with its failoverPolicy as stored (compared as raw JSON, so fields this API
+// version does not know, such as failoverGroupRef, still count).
 type esRolePlacement struct {
 	pp             *psapi.PlacementPolicy
 	failoverPolicy map[string]any
 }
 
-// esPlacementRole is one PetSet of a distributed Elasticsearch: its name in errors, the field
-// path of its pod template, the PlacementPolicy reference and the replicas across all data centers.
+// esPlacementRole is one PetSet of a distributed Elasticsearch: its name in errors, the field path
+// of its pod template, the PlacementPolicy reference and the replicas across all data centers.
 type esPlacementRole struct {
 	name, path string
 	ref        *core.LocalObjectReference
 	replicas   *int32
 }
 
-// esPlacementRoles returns the PetSets of a distributed Elasticsearch: the combined one, or one
-// per configured topology role.
+// esPlacementRoles returns the PetSets of a distributed Elasticsearch: the combined one, or one per
+// configured topology role.
 func esPlacementRoles(db *dbapi.Elasticsearch) []esPlacementRole {
 	if db.Spec.Topology == nil {
 		return []esPlacementRole{{"combined", "spec.podTemplate.spec.podPlacementPolicy", db.Spec.PodTemplate.Spec.PodPlacementPolicy, db.Spec.Replicas}}
@@ -651,11 +647,7 @@ func esPlacementRoles(db *dbapi.Elasticsearch) []esPlacementRole {
 	return out
 }
 
-// validateDistributedPlacement checks the PlacementPolicies of a distributed Elasticsearch. Like
-// a distributed MySQL, every PetSet's pod template names a DC-DR PlacementPolicy: the combined
-// PetSet's spec.podTemplate.spec.podPlacementPolicy, or in topology mode each role's
-// spec.topology.<role>.podTemplate.spec.podPlacementPolicy. A deletion in progress is never
-// blocked.
+// validateDistributedPlacement checks the PlacementPolicies of a distributed Elasticsearch.
 func (w *ElasticsearchCustomWebhook) validateDistributedPlacement(db *dbapi.Elasticsearch) error {
 	if db.DeletionTimestamp != nil || w.DefaultClient == nil {
 		return nil
@@ -684,12 +676,7 @@ func (w *ElasticsearchCustomWebhook) validateDistributedPlacement(db *dbapi.Elas
 }
 
 // validateElasticsearchPlacement checks the PlacementPolicies of a distributed Elasticsearch's
-// PetSets (PetSet name, "combined" or a topology role -> its policy). Each is a DC-DR policy like
-// the one of a distributed MySQL: Member data centers with that PetSet's replicaIndices, an
-// Arbiter and a failoverPolicy. In topology mode all of them name the same Member data centers,
-// Arbiter and failoverPolicy as the master role's, so they fail over as one group. The PetSet's
-// replicas is the total of its replicaIndices across the data centers, and every Member data
-// center, which runs a self-contained cluster, needs at least one node of every PetSet.
+// PetSets (PetSet name, "combined" or a topology role -> its policy).
 func validateElasticsearchPlacement(db *dbapi.Elasticsearch, policies map[string]esRolePlacement) error {
 	type shape struct{ members, arbiters sets.Set[string] }
 	shapeOf := func(csc *psapi.ClusterSpreadConstraint) shape {

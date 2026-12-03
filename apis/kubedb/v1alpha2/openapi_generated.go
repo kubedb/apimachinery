@@ -41265,12 +41265,12 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDCDRSpec(ref common.Referenc
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MilvusDCDRSpec holds the cross data center disaster recovery (DC-DR) options of a Milvus with spec.distributed set. Every Member data center of the PlacementPolicy named by spec.podTemplate.spec.podPlacementPolicy runs its own complete Milvus with its own meta etcd and object storage. The data center that holds the dr-controlplane primary-DC Lease is the primary; the others are standbys that receive its write-ahead log through Milvus CDC.",
+				Description: "MilvusDCDRSpec holds the cross data center disaster recovery (DC-DR) options of a Milvus with spec.distributed set.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"dataCenters": {
 						SchemaProps: spec.SchemaProps{
-							Description: "DataCenters holds the storage of each Member data center, one entry per data center. Each data center needs its own meta etcd and its own bucket or root path.",
+							Description: "DataCenters holds the storage of each Member data center, one entry per data center.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -41284,20 +41284,20 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDCDRSpec(ref common.Referenc
 					},
 					"cdc": {
 						SchemaProps: spec.SchemaProps{
-							Description: "CDC configures the CDC pod that runs in every data center. It always runs one replica.",
+							Description: "CDC configures the CDC pod that runs in every data center.",
 							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MilvusCDCSpec"),
 						},
 					},
 					"maxFailoverLagSeconds": {
 						SchemaProps: spec.SchemaProps{
-							Description: "MaxFailoverLagSeconds is the largest replication lag, in seconds, a standby may have been observed with for an unplanned failover to promote it without the dr.kubedb.com/accept-failover-data-loss annotation. Defaults to 30.",
+							Description: "MaxFailoverLagSeconds is the largest replication lag, in seconds, a standby may have been observed with for an unplanned failover to promote it without the dr.kubedb.com/accept-failover-data-loss annotation.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"maxRebuildLossSeconds": {
 						SchemaProps: spec.SchemaProps{
-							Description: "MaxRebuildLossSeconds is the largest span, in seconds, of writes that a returning old primary holds and the new primary never received, which an automatic rebuild may discard. A larger span waits for the dr.kubedb.com/accept-rebuild-data-loss annotation. Defaults to 0: any unreplicated write blocks the automatic rebuild.",
+							Description: "MaxRebuildLossSeconds is the largest span, in seconds, of writes that a returning old primary holds and the new primary never received, which an automatic rebuild may discard.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -41355,7 +41355,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDCStatus(ref common.Referenc
 					},
 					"lagSeconds": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LagSeconds is how far this standby's replicated WAL is behind the current time, using the oldest channel. Unset on the primary.",
+							Description: "LagSeconds is how far this standby's replicated WAL is behind the current time, using the oldest channel.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -41406,7 +41406,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDRPromotion(ref common.Refer
 					},
 					"forced": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Forced is true for an unplanned failover (force promote). The old primary then needs a rebuild before it can follow the new primary.",
+							Description: "Forced is true for an unplanned failover (force promote).",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -41419,13 +41419,13 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDRPromotion(ref common.Refer
 					},
 					"fromLastSeenAt": {
 						SchemaProps: spec.SchemaProps{
-							Description: "FromLastSeenAt is when the hub last reached the old primary before a forced promotion. Writes it took after the salvage checkpoints and before this time were lost.",
+							Description: "FromLastSeenAt is when the hub last reached the old primary before a forced promotion.",
 							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
 						},
 					},
 					"salvageCheckpoints": {
 						SchemaProps: spec.SchemaProps{
-							Description: "SalvageCheckpoints are the last positions the promoted data center received from the old primary, per channel. Writes after them were lost by the failover.",
+							Description: "SalvageCheckpoints are the last positions the promoted data center received from the old primary, per channel.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -41508,13 +41508,13 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDataCenterSpec(ref common.Re
 					},
 					"metaStorage": {
 						SchemaProps: spec.SchemaProps{
-							Description: "MetaStorage is the meta etcd of this data center. It must be externally managed and reachable from this data center's pods and from the hub.",
+							Description: "MetaStorage is the meta etcd of this data center.",
 							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MetaStorageSpec"),
 						},
 					},
 					"objectStorage": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ObjectStorage is the object storage of this data center. Its bucket or root path must differ from every other data center's. When it is omitted, the data center uses spec.objectStorage under its own root path, <rootPath>/<name>.",
+							Description: "ObjectStorage is the object storage of this data center.",
 							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1alpha2.ObjectStorageSpec"),
 						},
 					},
@@ -41597,7 +41597,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDisasterRecoveryStatus(ref c
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MilvusDisasterRecoveryStatus reports the per data center DC-DR view of a Milvus. The cross-DC decision is owned by the dr-controlplane primary-DC Lease; this status reflects it.",
+				Description: "MilvusDisasterRecoveryStatus reports the per data center DC-DR view of a Milvus.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"activeDC": {
@@ -41636,7 +41636,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDisasterRecoveryStatus(ref c
 					},
 					"protected": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Protected reports whether a standby data center receives the primary's WAL within the lag budget, as of a fresh observation. nil means unknown, which must be treated as unprotected.",
+							Description: "Protected reports whether a standby data center receives the primary's WAL within the lag budget, as of a fresh observation.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -41650,13 +41650,13 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDisasterRecoveryStatus(ref c
 					},
 					"lastProtectedAt": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LastProtectedAt is when a standby was last observed caught up within the lag budget. An unplanned failover relies on it when the old primary can no longer be reached.",
+							Description: "LastProtectedAt is when a standby was last observed caught up within the lag budget.",
 							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
 						},
 					},
 					"promotion": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Promotion records the last promotion of a data center. It is kept after the promotion so that a rebuild of the old primary knows what was lost.",
+							Description: "Promotion records the last promotion of a data center.",
 							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MilvusDRPromotion"),
 						},
 					},
@@ -42125,7 +42125,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusSpec(ref common.ReferenceCal
 					},
 					"objectStorage": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ObjectStorage contains specification for druid to connect to the object storage. Required unless spec.distributed is set; a DC-DR Milvus sets it per data center.",
+							Description: "ObjectStorage contains specification for druid to connect to the object storage.",
 							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1alpha2.ObjectStorageSpec"),
 						},
 					},
@@ -42259,14 +42259,14 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusSpec(ref common.ReferenceCal
 					},
 					"distributed": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Distributed deploys this Milvus for cross data center disaster recovery (DC-DR): one complete Milvus per Member data center of the PlacementPolicy named by spec.podTemplate.spec.podPlacementPolicy, delivered to the spoke clusters with OCM ManifestWorks and linked by Milvus CDC. It is unrelated to spec.topology.mode Distributed, which selects the Milvus deployment mode inside each data center. spec.disasterRecovery holds the per data center storage. spec.objectStorage is then the object storage shared by the data centers that do not set their own; each uses its own root path in it.",
+							Description: "Distributed deploys this Milvus for cross data center disaster recovery (DC-DR): one complete Milvus per Member data center of the PlacementPolicy named by spec.podTemplate.spec.podPlacementPolicy, delivered to the spoke clusters with OCM ManifestWorks and linked by Milvus CDC.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"disasterRecovery": {
 						SchemaProps: spec.SchemaProps{
-							Description: "DisasterRecovery holds the DC-DR options. Required when Distributed is true.",
+							Description: "DisasterRecovery holds the DC-DR options.",
 							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MilvusDCDRSpec"),
 						},
 					},
@@ -46805,12 +46805,12 @@ func schema_apimachinery_apis_kubedb_v1alpha2_RabbitMQDCDRSpec(ref common.Refere
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "RabbitMQDCDRSpec holds the DC-DR options of a distributed RabbitMQ. It only has an effect when spec.distributed is true and the DC-DR annotation (dr.kubedb.com/enabled=true) is set.",
+				Description: "RabbitMQDCDRSpec holds the DC-DR options of a distributed RabbitMQ.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"maxLagMessages": {
 						SchemaProps: spec.SchemaProps{
-							Description: "MaxLagMessages is the largest outbox backlog (messages not yet copied to the standby data center) for the database to report itself protected and for an automatic failover to be allowed without the dr.kubedb.com/accept-failover-data-loss annotation. nil means 1000.",
+							Description: "MaxLagMessages is the largest outbox backlog (messages not yet copied to the standby data center) for the database to report itself protected and for an automatic failover to be allowed without the dr.kubedb.com/accept-failover-data-loss annotation.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -46866,7 +46866,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_RabbitMQDCStatus(ref common.Refere
 					},
 					"outboxMessages": {
 						SchemaProps: spec.SchemaProps{
-							Description: "OutboxMessages is the number of messages in this data center's outbox queues that the standby has not copied yet. Only set for the active data center.",
+							Description: "OutboxMessages is the number of messages in this data center's outbox queues that the standby has not copied yet.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -46918,7 +46918,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_RabbitMQDisasterRecoveryStatus(ref
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "RabbitMQDisasterRecoveryStatus reports the per data center DC-DR view of a distributed RabbitMQ. The cross-DC decision is owned by the dr-controlplane primary-DC Lease; this status reflects it on the single RabbitMQ object.",
+				Description: "RabbitMQDisasterRecoveryStatus reports the per data center DC-DR view of a distributed RabbitMQ.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"activeDC": {
@@ -46957,7 +46957,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_RabbitMQDisasterRecoveryStatus(ref
 					},
 					"protected": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Protected reports whether a standby data center has a running shovel for every replicated exchange and the outbox backlog is within spec.disasterRecovery.maxLagMessages, as of a fresh observation. nil means unknown, which must be treated as unprotected.",
+							Description: "Protected reports whether a standby data center has a running shovel for every replicated exchange and the outbox backlog is within spec.disasterRecovery.maxLagMessages, as of a fresh observation.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -46971,7 +46971,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_RabbitMQDisasterRecoveryStatus(ref
 					},
 					"permittedDC": {
 						SchemaProps: spec.SchemaProps{
-							Description: "PermittedDC is the data center the hub last wrote the permit for, with the Lease it was written under. The coordinator opens a data center only for a permit that matches the Lease.",
+							Description: "PermittedDC is the data center the hub last wrote the permit for, with the Lease it was written under.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -47220,7 +47220,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_RabbitMQSpec(ref common.ReferenceC
 					},
 					"distributed": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Distributed if set true, the database is placed across OCM spoke clusters by the PlacementPolicy named in spec.podTemplate.spec.podPlacementPolicy, and ManifestWork objects are created instead of raw resources. With a DC-DR PlacementPolicy (failoverPolicy set) it makes a cross data center disaster recovery (DC-DR) deployment: one self-contained RabbitMQ cluster per Member data center, a shovel link from the active data center to the standby, and a rabbitmq-coordinator sidecar that fences a data center which does not hold the primary-DC Lease.",
+							Description: "Distributed if set true, the database is placed across OCM spoke clusters by the PlacementPolicy named in spec.podTemplate.spec.podPlacementPolicy, and ManifestWork objects are created instead of raw resources.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},

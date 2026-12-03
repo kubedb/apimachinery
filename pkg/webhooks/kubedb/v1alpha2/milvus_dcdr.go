@@ -182,8 +182,8 @@ func dcdrObjectStorage(db *olddbapi.Milvus, dc olddbapi.MilvusDataCenterSpec) *o
 	return db.Spec.ObjectStorage
 }
 
-// milvusValidateDCDRImmutability keeps the data centers of a DC-DR Milvus fixed: each data
-// center's cluster id prefixes its channel names, and its storage holds its copy of the data.
+// milvusValidateDCDRImmutability keeps the data centers of a DC-DR Milvus fixed: each data center's
+// cluster id prefixes its channel names, and its storage holds its copy of the data.
 func milvusValidateDCDRImmutability(oldDB, db *olddbapi.Milvus) field.ErrorList {
 	spec := field.NewPath("spec")
 	var errs field.ErrorList
