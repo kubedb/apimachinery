@@ -74,6 +74,9 @@ func (w *RedisOpsRequestCustomWebhook) ValidateCreate(ctx context.Context, obj r
 	if err != nil {
 		return nil, err
 	}
+	if err := w.rejectDistributedDatabase(req); err != nil {
+		return nil, err
+	}
 	return nil, w.validateCreateOrUpdate(req)
 }
 
@@ -557,5 +560,19 @@ func (w *RedisOpsRequestCustomWebhook) validateRedisReplaceSentinelOpsRequest(re
 		return err
 	}
 
+	return nil
+}
+
+// rejectDistributedDatabase rejects an OpsRequest on a distributed Redis: it runs one
+// PetSet per data center on the spoke clusters, which the OpsRequest steps do not handle
+// yet.
+func (w *RedisOpsRequestCustomWebhook) rejectDistributedDatabase(req *opsapi.RedisOpsRequest) error {
+	var db dbapi.Redis
+	if err := w.DefaultClient.Get(context.TODO(), types.NamespacedName{Name: req.Spec.DatabaseRef.Name, Namespace: req.Namespace}, &db); err != nil {
+		return err
+	}
+	if db.Spec.Distributed {
+		return fmt.Errorf("%s is not supported for the distributed Redis %s/%s yet", opsapi.ResourceKindRedisOpsRequest, db.Namespace, db.Name)
+	}
 	return nil
 }

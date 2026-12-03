@@ -71,6 +71,9 @@ func (w *RedisSentinelOpsRequestCustomWebhook) ValidateCreate(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
+	if err := w.rejectDistributedDatabase(req); err != nil {
+		return nil, err
+	}
 	return nil, w.validateCreateOrUpdate(req)
 }
 
@@ -330,4 +333,18 @@ func (w *RedisSentinelOpsRequestCustomWebhook) hasDatabaseRef(req *opsapi.RedisS
 		return nil, fmt.Errorf("spec.databaseRef %s/%s, is invalid or not found", req.GetNamespace(), req.GetDBRefName())
 	}
 	return &db, nil
+}
+
+// rejectDistributedDatabase rejects an OpsRequest on a distributed RedisSentinel: it runs one
+// PetSet per data center on the spoke clusters, which the OpsRequest steps do not handle
+// yet.
+func (w *RedisSentinelOpsRequestCustomWebhook) rejectDistributedDatabase(req *opsapi.RedisSentinelOpsRequest) error {
+	var db dbapi.RedisSentinel
+	if err := w.DefaultClient.Get(context.TODO(), types.NamespacedName{Name: req.Spec.DatabaseRef.Name, Namespace: req.Namespace}, &db); err != nil {
+		return err
+	}
+	if db.Spec.Distributed {
+		return fmt.Errorf("%s is not supported for the distributed RedisSentinel %s/%s yet", opsapi.ResourceKindRedisSentinelOpsRequest, db.Namespace, db.Name)
+	}
+	return nil
 }
