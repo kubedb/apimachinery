@@ -79,3 +79,28 @@ func MySQLDCDROpsRefusal(db *dbapi.MySQL, req *MySQLOpsRequest) string {
 	return fmt.Sprintf("%s is not supported for a DC-DR MySQL yet (supported: %s): its pods run in the spoke clusters",
 		t, strings.Join(names, ", "))
 }
+
+// DCDRTargets returns the requested member count of every data center in DataCenters.
+func (s *MySQLHorizontalScalingSpec) DCDRTargets() (map[string]int32, error) {
+	targets := map[string]int32{}
+	for _, dc := range s.DataCenters {
+		if err := addDCDRTarget(targets, dc.ClusterName, dc.Replicas); err != nil {
+			return nil, err
+		}
+	}
+	return targets, nil
+}
+
+func addDCDRTarget(targets map[string]int32, dc string, replicas int32) error {
+	switch {
+	case dc == "":
+		return fmt.Errorf("spec.horizontalScaling.dataCenters: clusterName is required")
+	case replicas < 1:
+		return fmt.Errorf("spec.horizontalScaling.dataCenters: data center %q needs at least 1 replica, got %d", dc, replicas)
+	}
+	if _, ok := targets[dc]; ok {
+		return fmt.Errorf("spec.horizontalScaling.dataCenters: data center %q is listed twice", dc)
+	}
+	targets[dc] = replicas
+	return nil
+}

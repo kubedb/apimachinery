@@ -251,5 +251,35 @@ func ValidateDCDRGroupSizes(sizes map[string]int32) error {
 	return nil
 }
 
+// DCDRScaledPlacement returns the placement and spec.replicas after setting the size of the data
+// centers in targets; the others keep their size. Indices are renumbered contiguously in placement
+// order, which keeps every pod: a per data center PetSet uses local ordinals.
+func DCDRScaledPlacement(placed []MySQLDCDRDataCenter, replicas int32, targets map[string]int32) ([]MySQLDCDRDataCenter, int32, error) {
+	sizes, err := MySQLDCDRGroupSizes(placed, replicas)
+	if err != nil {
+		return nil, 0, err
+	}
+	for dc := range targets {
+		if _, ok := sizes[dc]; !ok {
+			return nil, 0, fmt.Errorf("%q is not a Member data center of the placement", dc)
+		}
+	}
+	out := make([]MySQLDCDRDataCenter, 0, len(placed))
+	var next int32
+	for _, dc := range placed {
+		n := sizes[dc.Name]
+		if t, ok := targets[dc.Name]; ok {
+			n = t
+		}
+		ordinals := make([]int32, n)
+		for i := range ordinals {
+			ordinals[i] = next + int32(i)
+		}
+		next += n
+		out = append(out, MySQLDCDRDataCenter{Name: dc.Name, Ordinals: ordinals})
+	}
+	return out, next, nil
+}
+
 // mysqlMaxGroupMembers is the largest Group Replication group (kubedb.MySQLMaxGroupMembers).
 const mysqlMaxGroupMembers = 9

@@ -128,3 +128,14 @@ func sameIssuer(g1 *string, k1, n1 string, g2 *string, k2, n2 string) bool {
 	}
 	return deref(g1) == deref(g2) && k1 == k2 && n1 == n2
 }
+
+// DCDRTargets returns the requested node count of every data center in DataCenters.
+func (s *MariaDBHorizontalScalingSpec) DCDRTargets() (map[string]int32, error) {
+	targets := map[string]int32{}
+	for _, dc := range s.DataCenters {
+		if err := addDCDRTarget(targets, dc.ClusterName, dc.Replicas); err != nil {
+			return nil, err
+		}
+	}
+	return targets, nil
+}

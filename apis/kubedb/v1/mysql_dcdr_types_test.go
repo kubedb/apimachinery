@@ -17,6 +17,7 @@ limitations under the License.
 package v1
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -173,5 +174,33 @@ func TestMySQLDCDRGroupSizes(t *testing.T) {
 				t.Fatalf("validate err=%v, wantErr=%v", vErr, tc.wantValErr)
 			}
 		})
+	}
+}
+
+func TestDCDRScaledPlacement(t *testing.T) {
+	placed := []MySQLDCDRDataCenter{{Name: "spoke-1", Ordinals: []int32{0, 1, 2}}, {Name: "spoke-2", Ordinals: []int32{3, 4, 5, 6}}}
+	cases := []struct {
+		name     string
+		targets  map[string]int32
+		want     []MySQLDCDRDataCenter
+		replicas int32
+		wantErr  bool
+	}{
+		{"scale up the first", map[string]int32{"spoke-1": 5}, []MySQLDCDRDataCenter{{"spoke-1", []int32{0, 1, 2, 3, 4}}, {"spoke-2", []int32{5, 6, 7}}}, 8, false},
+		{"scale down the first", map[string]int32{"spoke-1": 1}, []MySQLDCDRDataCenter{{"spoke-1", []int32{0}}, {"spoke-2", []int32{1, 2, 3}}}, 4, false},
+		{"both", map[string]int32{"spoke-1": 1, "spoke-2": 5}, []MySQLDCDRDataCenter{{"spoke-1", []int32{0}}, {"spoke-2", []int32{1, 2, 3, 4, 5}}}, 6, false},
+		{"unknown data center", map[string]int32{"spoke-3": 3}, nil, 0, true},
+	}
+	for _, c := range cases {
+		got, replicas, err := DCDRScaledPlacement(placed, 6, c.targets)
+		if (err != nil) != c.wantErr {
+			t.Fatalf("%s: err = %v", c.name, err)
+		}
+		if c.wantErr {
+			continue
+		}
+		if replicas != c.replicas || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %v replicas=%d, want %v replicas=%d", c.name, got, replicas, c.want, c.replicas)
+		}
 	}
 }

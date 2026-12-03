@@ -264,15 +264,19 @@ func (w *MySQLOpsRequestCustomWebhook) validateMySQLScalingOpsRequest(db *dbapi.
 		if err := w.ensureMySQLGroupReplication(db); err != nil {
 			return err
 		}
-		if req.Spec.HorizontalScaling.Member == nil {
-			return errors.New("`spec.horizontalScaling.member` is required")
-		}
+		hs := req.Spec.HorizontalScaling
 		if db.IsDCDRDistributed() {
 			// Checked when the request is created.
 			if !isCreate {
 				return nil
 			}
-			return w.validateMySQLDCDRHorizontalScaling(db, *req.Spec.HorizontalScaling.Member)
+			return w.validateMySQLDCDRHorizontalScaling(db, hs)
+		}
+		if len(hs.DataCenters) > 0 {
+			return errors.New("`spec.horizontalScaling.dataCenters` is only supported for a DC-DR MySQL")
+		}
+		if hs.Member == nil {
+			return errors.New("`spec.horizontalScaling.member` is required")
 		}
 
 		if int32(2) >= *req.Spec.HorizontalScaling.Member || int32(9) <= *req.Spec.HorizontalScaling.Member {
@@ -516,52 +520,24 @@ func (w *MySQLOpsRequestCustomWebhook) validateMySQLOpsRequest(obj, oldObj runti
 	return nil
 }
 
-// validateMySQLDCDRHorizontalScaling checks a HorizontalScaling of a DC-DR MySQL.
-func (w *MySQLOpsRequestCustomWebhook) validateMySQLDCDRHorizontalScaling(db *dbapi.MySQL, member int32) error {
-	// A scale down is allowed: the per data center sizes it leaves are validated below like a scale
-	// up's (1 or 3 to 9 per data center, at least one with 3 or more).
-	cur := ptr.Deref(db.Spec.Replicas, 0)
-	if member == cur {
-		return fmt.Errorf("spec.horizontalScaling.member=%d equals the current spec.replicas", member)
-	}
-	ppp := db.Spec.PodTemplate.Spec.PodPlacementPolicy
-	if ppp == nil || ppp.Name == "" {
-		return errors.New("a DC-DR MySQL needs spec.podTemplate.spec.podPlacementPolicy")
-	}
-	pp := &unstructured.Unstructured{}
-	pp.SetGroupVersionKind(schema.GroupVersionKind{Group: "apps.k8s.appscode.com", Version: "v1", Kind: "PlacementPolicy"})
-	if err := w.DefaultClient.Get(context.TODO(), types.NamespacedName{Name: ppp.Name}, pp); err != nil {
-		return fmt.Errorf("failed to get PlacementPolicy %q: %w", ppp.Name, err)
-	}
-	rules, _, err := unstructured.NestedSlice(pp.Object, "spec", "clusterSpreadConstraint", "distributionRules")
+// validateMySQLDCDRHorizontalScaling checks a HorizontalScaling of a DC-DR MySQL: every data center
+// must end with a group of 1 or 3 to 9 members, at least one with 3 or more.
+func (w *MySQLOpsRequestCustomWebhook) validateMySQLDCDRHorizontalScaling(db *dbapi.MySQL, hs *opsapi.MySQLHorizontalScalingSpec) error {
+	targets, err := hs.DCDRTargets()
 	if err != nil {
-		return fmt.Errorf("PlacementPolicy %q: %w", ppp.Name, err)
+		return err
 	}
-	var placed []dbapi.MySQLDCDRDataCenter
-	for _, r := range rules {
-		m, ok := r.(map[string]any)
-		if !ok {
-			continue
-		}
-		if role, _, _ := unstructured.NestedString(m, "role"); role != "" && role != "Member" {
-			continue
-		}
-		name, _, _ := unstructured.NestedString(m, "clusterName")
-		dc := dbapi.MySQLDCDRDataCenter{Name: name}
-		idx, _, _ := unstructured.NestedSlice(m, "replicaIndices")
-		for _, v := range idx {
-			switch n := v.(type) {
-			case int64:
-				dc.Ordinals = append(dc.Ordinals, int32(n))
-			case float64:
-				dc.Ordinals = append(dc.Ordinals, int32(n))
-			}
-		}
-		placed = append(placed, dc)
-	}
-	sizes, err := dbapi.MySQLDCDRGroupSizes(placed, member)
+	name, placed, err := getDCDRPlacement(w.DefaultClient, db.Spec.PodTemplate.Spec.PodPlacementPolicy)
 	if err != nil {
-		return fmt.Errorf("PlacementPolicy %q has no room for member=%d: %w (add the new replica indices to the data center first)", ppp.Name, member, err)
+		return err
+	}
+	placed, replicas, err := dcdrScale(placed, ptr.Deref(db.Spec.Replicas, 0), hs.Member, targets)
+	if err != nil {
+		return fmt.Errorf("PlacementPolicy %q: %w", name, err)
+	}
+	sizes, err := dbapi.MySQLDCDRGroupSizes(placed, replicas)
+	if err != nil {
+		return fmt.Errorf("PlacementPolicy %q: %w", name, err)
 	}
 	return dbapi.ValidateDCDRGroupSizes(sizes)
 }

@@ -32606,9 +32606,38 @@
         }
       }
     },
+    "dev.kubedb.apimachinery.apis.ops.v1alpha1.MySQLHorizontalScalingDC": {
+      "description": "MySQLHorizontalScalingDC is the member count of one data center of a DC-DR MySQL.",
+      "type": "object",
+      "required": [
+        "clusterName",
+        "replicas"
+      ],
+      "properties": {
+        "clusterName": {
+          "description": "ClusterName is the data center, a Member distributionRule of the PlacementPolicy.",
+          "type": "string",
+          "default": ""
+        },
+        "replicas": {
+          "description": "Replicas is the member count of this data center.",
+          "type": "integer",
+          "format": "int32",
+          "default": 0
+        }
+      }
+    },
     "dev.kubedb.apimachinery.apis.ops.v1alpha1.MySQLHorizontalScalingSpec": {
       "type": "object",
       "properties": {
+        "dataCenters": {
+          "description": "DataCenters sets the member count of individual data centers of a DC-DR MySQL.",
+          "type": "array",
+          "items": {
+            "default": {},
+            "$ref": "#/definitions/dev.kubedb.apimachinery.apis.ops.v1alpha1.MySQLHorizontalScalingDC"
+          }
+        },
         "member": {
           "description": "Number of nodes/members of the group",
           "type": "integer",

@@ -32,7 +32,6 @@ import (
 	core "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -269,15 +268,19 @@ func (w *MariaDBOpsRequestCustomWebhook) validateMariaDBScalingOpsRequest(db *db
 		if err := w.ensureMariaDBCluster(db); err != nil {
 			return err
 		}
-		if req.Spec.HorizontalScaling.Member == nil {
-			return errors.New("`spec.horizontalScaling.member` is required")
-		}
+		hs := req.Spec.HorizontalScaling
 		if db.IsDCDRDistributed() {
 			// Checked when the request is created.
 			if !isCreate {
 				return nil
 			}
-			return w.validateMariaDBDCDRHorizontalScaling(db, *req.Spec.HorizontalScaling.Member)
+			return w.validateMariaDBDCDRHorizontalScaling(db, hs)
+		}
+		if len(hs.DataCenters) > 0 {
+			return errors.New("`spec.horizontalScaling.dataCenters` is only supported for a DC-DR MariaDB")
+		}
+		if hs.Member == nil {
+			return errors.New("`spec.horizontalScaling.member` is required")
 		}
 
 		if *req.Spec.HorizontalScaling.Member <= int32(2) || *req.Spec.HorizontalScaling.Member > int32(9) {
@@ -399,50 +402,24 @@ func (w *MariaDBOpsRequestCustomWebhook) validateMariaDBRotateAuthenticationOpsR
 	return nil
 }
 
-// validateMariaDBDCDRHorizontalScaling checks a HorizontalScaling of a DC-DR MariaDB.
-func (w *MariaDBOpsRequestCustomWebhook) validateMariaDBDCDRHorizontalScaling(db *dbapi.MariaDB, member int32) error {
-	cur := ptr.Deref(db.Spec.Replicas, 0)
-	if member == cur {
-		return fmt.Errorf("spec.horizontalScaling.member=%d equals the current spec.replicas", member)
-	}
-	ppp := db.Spec.PodTemplate.Spec.PodPlacementPolicy
-	if ppp == nil || ppp.Name == "" {
-		return errors.New("a DC-DR MariaDB needs spec.podTemplate.spec.podPlacementPolicy")
-	}
-	pp := &unstructured.Unstructured{}
-	pp.SetGroupVersionKind(schema.GroupVersionKind{Group: "apps.k8s.appscode.com", Version: "v1", Kind: "PlacementPolicy"})
-	if err := w.DefaultClient.Get(context.TODO(), types.NamespacedName{Name: ppp.Name}, pp); err != nil {
-		return fmt.Errorf("failed to get PlacementPolicy %q: %w", ppp.Name, err)
-	}
-	rules, _, err := unstructured.NestedSlice(pp.Object, "spec", "clusterSpreadConstraint", "distributionRules")
+// validateMariaDBDCDRHorizontalScaling checks a HorizontalScaling of a DC-DR MariaDB: every data
+// center must end with 1 or an odd 3 to 9 Galera nodes, at least one with 3 or more.
+func (w *MariaDBOpsRequestCustomWebhook) validateMariaDBDCDRHorizontalScaling(db *dbapi.MariaDB, hs *opsapi.MariaDBHorizontalScalingSpec) error {
+	targets, err := hs.DCDRTargets()
 	if err != nil {
-		return fmt.Errorf("PlacementPolicy %q: %w", ppp.Name, err)
+		return err
 	}
-	var placed []dbapi.MySQLDCDRDataCenter
-	for _, r := range rules {
-		m, ok := r.(map[string]any)
-		if !ok {
-			continue
-		}
-		if role, _, _ := unstructured.NestedString(m, "role"); role != "" && role != "Member" {
-			continue
-		}
-		name, _, _ := unstructured.NestedString(m, "clusterName")
-		dc := dbapi.MySQLDCDRDataCenter{Name: name}
-		idx, _, _ := unstructured.NestedSlice(m, "replicaIndices")
-		for _, v := range idx {
-			switch n := v.(type) {
-			case int64:
-				dc.Ordinals = append(dc.Ordinals, int32(n))
-			case float64:
-				dc.Ordinals = append(dc.Ordinals, int32(n))
-			}
-		}
-		placed = append(placed, dc)
-	}
-	names, counts, err := dbapi.MariaDBDCDRNodeCounts(placed, member)
+	name, placed, err := getDCDRPlacement(w.DefaultClient, db.Spec.PodTemplate.Spec.PodPlacementPolicy)
 	if err != nil {
-		return fmt.Errorf("PlacementPolicy %q has no room for member=%d: %w (add the new replica indices to the data center first)", ppp.Name, member, err)
+		return err
+	}
+	placed, replicas, err := dcdrScale(placed, ptr.Deref(db.Spec.Replicas, 0), hs.Member, targets)
+	if err != nil {
+		return fmt.Errorf("PlacementPolicy %q: %w", name, err)
+	}
+	names, counts, err := dbapi.MariaDBDCDRNodeCounts(placed, replicas)
+	if err != nil {
+		return fmt.Errorf("PlacementPolicy %q: %w", name, err)
 	}
 	return db.ValidateDCDR(names, counts)
 }

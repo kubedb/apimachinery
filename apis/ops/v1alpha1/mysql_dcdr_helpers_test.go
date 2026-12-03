@@ -81,3 +81,24 @@ func TestMySQLDCDROpsRefusal(t *testing.T) {
 		})
 	}
 }
+
+func TestDCDRTargets(t *testing.T) {
+	hs := &MySQLHorizontalScalingSpec{DataCenters: []MySQLHorizontalScalingDC{{ClusterName: "spoke-1", Replicas: 3}, {ClusterName: "spoke-2", Replicas: 1}}}
+	got, err := hs.DCDRTargets()
+	if err != nil || got["spoke-1"] != 3 || got["spoke-2"] != 1 {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	for _, bad := range [][]MySQLHorizontalScalingDC{
+		{{ClusterName: "", Replicas: 3}},
+		{{ClusterName: "spoke-1", Replicas: 0}},
+		{{ClusterName: "spoke-1", Replicas: 3}, {ClusterName: "spoke-1", Replicas: 5}},
+	} {
+		if _, err := (&MySQLHorizontalScalingSpec{DataCenters: bad}).DCDRTargets(); err == nil {
+			t.Errorf("%v: want an error", bad)
+		}
+	}
+	md := &MariaDBHorizontalScalingSpec{DataCenters: []MariaDBHorizontalScalingDC{{ClusterName: "spoke-1", Replicas: 5}}}
+	if got, err := md.DCDRTargets(); err != nil || got["spoke-1"] != 5 {
+		t.Fatalf("mariadb: got %v, %v", got, err)
+	}
+}
