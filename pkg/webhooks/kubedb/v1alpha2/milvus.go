@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	catalog "kubedb.dev/apimachinery/apis/catalog/v1alpha1"
@@ -32,6 +33,7 @@ import (
 	"gomodules.xyz/x/arrays"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -102,6 +104,9 @@ func (m *MilvusCustomWebhook) ValidateCreate(ctx context.Context, obj runtime.Ob
 
 	warnings, allErr := m.ValidateCreateOrUpdate(db)
 	allErr = append(allErr, milvusValidateWALOnCreate(db)...)
+	if err := m.milvusValidateInternalMetaStorage(db); err != nil {
+		allErr = append(allErr, err)
+	}
 	if len(allErr) == 0 {
 		return warnings, nil
 	}
@@ -284,6 +289,7 @@ func (m *MilvusCustomWebhook) ValidateCreateOrUpdate(db *olddbapi.Milvus) (admis
 	}
 
 	allErr = append(allErr, milvusValidateArchiver(db)...)
+	allErr = append(allErr, milvusValidateInitContainerImages(db)...)
 
 	if len(allErr) == 0 {
 		return warnings, nil
@@ -342,6 +348,62 @@ func milvusValidateWALOnCreate(db *olddbapi.Milvus) field.ErrorList {
 	return nil
 }
 
+func (m *MilvusCustomWebhook) milvusValidateInternalMetaStorage(db *olddbapi.Milvus) *field.Error {
+	if ms := db.Spec.MetaStorage; ms != nil && ms.ExternallyManaged {
+		return nil
+	}
+	path := field.NewPath("spec").Child("metaStorage")
+	_, err := m.DefaultClient.RESTMapper().RESTMapping(schema.GroupKind{Group: kubedb.GroupName, Kind: olddbapi.ResourceKindEtcd})
+	switch {
+	case err == nil:
+		return nil
+	case meta.IsNoMatchError(err):
+		return field.Forbidden(path, "internal meta storage requires the Etcd feature gate (etcds.kubedb.com CRD); enable global.featureGates.Etcd or use externally managed meta storage")
+	default:
+		return field.InternalError(path, fmt.Errorf("failed to check whether etcds.kubedb.com is served: %w", err))
+	}
+}
+
+func milvusValidateInitContainerImages(db *olddbapi.Milvus) field.ErrorList {
+	var errs field.ErrorList
+	check := func(podTemplate *ofstv2.PodTemplateSpec, path *field.Path, operatorFilled ...string) {
+		if podTemplate == nil {
+			return
+		}
+		for i, c := range podTemplate.Spec.InitContainers {
+			if c.Image != "" || slices.Contains(operatorFilled, c.Name) {
+				continue
+			}
+			errs = append(errs, field.Required(path.Child("spec", "initContainers").Index(i).Child("image"),
+				fmt.Sprintf("init container %q has no image; set an image or remove the init container", c.Name)))
+		}
+	}
+
+	check(db.Spec.PodTemplate, field.NewPath("spec", "podTemplate"))
+	if !db.IsDistributed() || db.Spec.Topology.Distributed == nil {
+		return errs
+	}
+	for _, nodeType := range []olddbapi.MilvusNodeRoleType{
+		olddbapi.MilvusNodeRoleMixCoord, olddbapi.MilvusNodeRoleDataNode, olddbapi.MilvusNodeRoleProxy,
+		olddbapi.MilvusNodeRoleQueryNode, olddbapi.MilvusNodeRoleStreamingNode,
+	} {
+		node, dataNode := db.GetNodeSpec(nodeType)
+		if dataNode != nil {
+			node = &dataNode.MilvusNode
+		}
+		if node == nil {
+			continue
+		}
+		nodePath := field.NewPath("spec", "topology", "distributed", string(nodeType))
+		// The operator replaces this SR-IOV init container wholesale on distributed roles.
+		check(node.PodTemplate, nodePath.Child("podTemplate"), milvusSRIOVUserConfigInitContainer)
+		for gi, group := range node.Groups {
+			check(group.PodTemplate, nodePath.Child("groups").Index(gi).Child("podTemplate"), milvusSRIOVUserConfigInitContainer)
+		}
+	}
+	return errs
+}
+
 func milvusValidateArchiverImmutability(oldDB, db *olddbapi.Milvus) field.ErrorList {
 	var errs field.ErrorList
 	spec := field.NewPath("spec")
@@ -369,6 +431,8 @@ func safeInitArchiver(db *olddbapi.Milvus) *olddbapi.ArchiverRecovery {
 }
 
 // reserved volume and volumes mounts for milvus
+const milvusSRIOVUserConfigInitContainer = "milvus-sriov-user-config-init"
+
 var milvusReservedVolumes = []string{
 	kubedb.MilvusVolumeNameData,
 	kubedb.MilvusConfigVolName,
