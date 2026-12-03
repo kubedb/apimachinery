@@ -196,12 +196,6 @@ func (r *RabbitMQ) DCDRLinkSecretName() string {
 	return meta_util.NameWithSuffix(r.OffshootName(), "dcdr-link")
 }
 
-// CoordinatorLeaseNameForDC is the Lease the coordinator sidecars of data center dc elect a leader
-// with.
-func (r *RabbitMQ) CoordinatorLeaseNameForDC(dc string) string {
-	return meta_util.NameWithSuffix(r.PetSetNameForDC(dc), "rmq-coordinator")
-}
-
 // MaxLagMessages returns spec.disasterRecovery.maxLagMessages or its default.
 func (r *RabbitMQ) MaxLagMessages() int64 {
 	if r.Spec.DisasterRecovery != nil && r.Spec.DisasterRecovery.MaxLagMessages != nil {

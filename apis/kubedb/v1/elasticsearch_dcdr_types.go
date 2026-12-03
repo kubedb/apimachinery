@@ -66,12 +66,6 @@ func (e Elasticsearch) DeliveryManifestWorkName() string {
 	return e.Namespace + "-" + e.OffshootName() + "-dcdr"
 }
 
-// CoordinatorLeaseName names the Lease the es-coordinator replicas of one data center's cluster
-// elect their single acting fence with.
-func (e Elasticsearch) CoordinatorLeaseName(dc string) string {
-	return e.DCScopedName(dc, e.OffshootName()) + "-es-coordinator"
-}
-
 // MarkerReaderName names the marker-reader Role and RoleBinding in the shared marker namespace.
 func (e Elasticsearch) MarkerReaderName() string {
 	return e.Namespace + "-" + e.OffshootName() + "-marker-reader"
