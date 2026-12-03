@@ -23,6 +23,7 @@ import (
 
 	core "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 	psapi "kubeops.dev/petset/apis/apps/v1"
 )
 
@@ -32,6 +33,7 @@ import (
 func TestValidateDCDRMariaDBFailoverGroupRefShape(t *testing.T) {
 	db := &dbapi.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "md", Namespace: "demo", Annotations: map[string]string{dbapi.DCDREnabledAnnotation: "true"}}}
 	db.Spec.Distributed = true
+	db.Spec.Replicas = ptr.To[int32](6)
 	db.Spec.Topology = &dbapi.MariaDBTopology{Mode: ptrMode(dbapi.MariaDBModeGaleraCluster)}
 	db.Spec.PodTemplate.Spec.PodPlacementPolicy = &core.LocalObjectReference{Name: "md"}
 	pp := &psapi.PlacementPolicy{ObjectMeta: metav1.ObjectMeta{Name: "md"}}
@@ -53,3 +55,37 @@ func TestValidateDCDRMariaDBFailoverGroupRefShape(t *testing.T) {
 }
 
 func ptrMode(m dbapi.MariaDBMode) *dbapi.MariaDBMode { return &m }
+
+// Adding or removing the DC-DR annotation on a live database would switch its layout, so it is
+// refused in both directions; other updates of a DC-DR database are not affected by this check.
+func TestDCDRAnnotationImmutable(t *testing.T) {
+	dcdr := map[string]string{dbapi.DCDREnabledAnnotation: "true"}
+
+	oldMy := &dbapi.MySQL{ObjectMeta: metav1.ObjectMeta{Name: "my", Namespace: "demo", Annotations: dcdr}}
+	oldMy.Spec.Distributed = true
+	newMy := oldMy.DeepCopy()
+	newMy.Annotations = nil
+	if err := validateUpdate(newMy, oldMy); err == nil {
+		t.Error("mysql: removing the DC-DR annotation must be refused")
+	}
+	if err := validateUpdate(oldMy, newMy); err == nil {
+		t.Error("mysql: adding the DC-DR annotation must be refused")
+	}
+	same := oldMy.DeepCopy()
+	same.Annotations = map[string]string{dbapi.DCDREnabledAnnotation: "true", "x": "y"}
+	if err := validateUpdate(same, oldMy); err != nil {
+		t.Errorf("mysql: an unrelated annotation change was refused: %v", err)
+	}
+
+	w := MariaDBCustomWebhook{}
+	oldMd := &dbapi.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "md", Namespace: "demo"}}
+	oldMd.Spec.Distributed = true // a stretched Galera cluster
+	newMd := oldMd.DeepCopy()
+	newMd.Annotations = dcdr
+	if err := w.validateUpdate(newMd, oldMd); err == nil {
+		t.Error("mariadb: adding the DC-DR annotation to a stretched Galera cluster must be refused")
+	}
+	if err := w.validateUpdate(oldMd, newMd); err == nil {
+		t.Error("mariadb: removing the DC-DR annotation must be refused")
+	}
+}

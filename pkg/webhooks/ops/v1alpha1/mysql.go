@@ -521,8 +521,7 @@ func (w *MySQLOpsRequestCustomWebhook) validateMySQLOpsRequest(obj, oldObj runti
 // validateMySQLDCDRHorizontalScaling checks a HorizontalScaling of a DC-DR MySQL. member is the new
 // total; the database's PlacementPolicy decides which data center each new ordinal belongs to, so
 // the user first adds the ordinals to that data center's distribution rule and then scales. Every
-// data center must end with a group of 1 or 3 to 9 members. Scaling down is not supported yet: it
-// must remove members from their group before their pods go.
+// data center must end with a group of 1 or 3 to 9 members.
 func (w *MySQLOpsRequestCustomWebhook) validateMySQLDCDRHorizontalScaling(db *dbapi.MySQL, member int32) error {
 	// A scale down is allowed: the per data center sizes it leaves are validated below like a
 	// scale up's (1 or 3 to 9 per data center, at least one with 3 or more).

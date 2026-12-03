@@ -428,6 +428,11 @@ var mySqlReservedVolumeMountPaths = []string{
 }
 
 func validateUpdate(obj, oldObj *dbapi.MySQL) error {
+	// The dr.kubedb.com/enabled annotation selects the DC-DR layout (per data center groups,
+	// PetSets and fencing): adding or removing it on a live database would switch the layout.
+	if oldObj.IsDCDRDistributed() != obj.IsDCDRDistributed() {
+		return fmt.Errorf("the %s annotation and spec.distributed of a DC-DR mysql are immutable", dbapi.DCDREnabledAnnotation)
+	}
 	preconditions := meta_util.PreConditionSet{
 		Set: sets.New[string](
 			"spec.storageType",

@@ -252,6 +252,12 @@ func (w MariaDBCustomWebhook) validateEnvsForAllContainers(db *dbapi.MariaDB) er
 }
 
 func (w MariaDBCustomWebhook) validateUpdate(obj, oldObj *dbapi.MariaDB) error {
+	// The dr.kubedb.com/enabled annotation selects the DC-DR layout (one Galera cluster per data
+	// center) over the stretched Galera cluster: adding or removing it on a live database would
+	// switch the layout.
+	if oldObj.IsDCDRDistributed() != obj.IsDCDRDistributed() {
+		return fmt.Errorf("the %s annotation and spec.distributed of a DC-DR mariadb are immutable", dbapi.DCDREnabledAnnotation)
+	}
 	preconditions := meta_util.PreConditionSet{
 		Set: sets.New[string](
 			"spec.storageType",
