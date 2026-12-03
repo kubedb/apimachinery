@@ -251,9 +251,11 @@ func ValidateDCDRGroupSizes(sizes map[string]int32) error {
 	return nil
 }
 
-// DCDRScaledPlacement returns the placement and spec.replicas after setting the size of the data
-// centers in targets; the others keep their size. Indices are renumbered contiguously in placement
-// order, which keeps every pod: a per data center PetSet uses local ordinals.
+// DCDRScaledPlacement returns a placement and spec.replicas that set the size of the data centers in
+// targets; the others keep their size. The placement still gives every data center its current size
+// at the current replicas, so it can be applied before spec.replicas changes. A request scales in one
+// direction only. Indices are renumbered; a per data center PetSet uses local ordinals, so no pod
+// changes identity.
 func DCDRScaledPlacement(placed []MySQLDCDRDataCenter, replicas int32, targets map[string]int32) ([]MySQLDCDRDataCenter, int32, error) {
 	sizes, err := MySQLDCDRGroupSizes(placed, replicas)
 	if err != nil {
@@ -264,21 +266,40 @@ func DCDRScaledPlacement(placed []MySQLDCDRDataCenter, replicas int32, targets m
 			return nil, 0, fmt.Errorf("%q is not a Member data center of the placement", dc)
 		}
 	}
-	out := make([]MySQLDCDRDataCenter, 0, len(placed))
-	var next int32
+	want := map[string]int32{}
+	grow, shrink := false, false
+	var total int32
 	for _, dc := range placed {
 		n := sizes[dc.Name]
 		if t, ok := targets[dc.Name]; ok {
 			n = t
 		}
-		ordinals := make([]int32, n)
-		for i := range ordinals {
-			ordinals[i] = next + int32(i)
-		}
-		next += n
-		out = append(out, MySQLDCDRDataCenter{Name: dc.Name, Ordinals: ordinals})
+		want[dc.Name] = n
+		total += n
+		grow = grow || n > sizes[dc.Name]
+		shrink = shrink || n < sizes[dc.Name]
 	}
-	return out, next, nil
+	if grow && shrink {
+		return nil, 0, fmt.Errorf("scale data centers up and down in separate requests")
+	}
+	// the indices below the smaller total hold the smaller size of every data center, the ones above
+	// it the difference
+	out := make([]MySQLDCDRDataCenter, len(placed))
+	var next int32
+	for i, dc := range placed {
+		out[i].Name = dc.Name
+		for n := min(sizes[dc.Name], want[dc.Name]); n > 0; n-- {
+			out[i].Ordinals = append(out[i].Ordinals, next)
+			next++
+		}
+	}
+	for i, dc := range placed {
+		for n := max(sizes[dc.Name], want[dc.Name]) - min(sizes[dc.Name], want[dc.Name]); n > 0; n-- {
+			out[i].Ordinals = append(out[i].Ordinals, next)
+			next++
+		}
+	}
+	return out, total, nil
 }
 
 // mysqlMaxGroupMembers is the largest Group Replication group (kubedb.MySQLMaxGroupMembers).

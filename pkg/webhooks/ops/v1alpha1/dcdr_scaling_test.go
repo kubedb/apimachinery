@@ -41,6 +41,7 @@ func TestDCDRScale(t *testing.T) {
 		{"dataCenters up", nil, map[string]int32{"spoke-1": 5}, 8, false},
 		{"dataCenters down", nil, map[string]int32{"spoke-2": 1}, 4, false},
 		{"dataCenters no change", nil, map[string]int32{"spoke-1": 3}, 0, true},
+		{"dataCenters up and down", nil, map[string]int32{"spoke-1": 5, "spoke-2": 1}, 0, true},
 	}
 	for _, c := range cases {
 		_, replicas, err := dcdrScale(placed, 6, c.member, c.targets)

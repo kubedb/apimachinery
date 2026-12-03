@@ -186,9 +186,10 @@ func TestDCDRScaledPlacement(t *testing.T) {
 		replicas int32
 		wantErr  bool
 	}{
-		{"scale up the first", map[string]int32{"spoke-1": 5}, []MySQLDCDRDataCenter{{"spoke-1", []int32{0, 1, 2, 3, 4}}, {"spoke-2", []int32{5, 6, 7}}}, 8, false},
-		{"scale down the first", map[string]int32{"spoke-1": 1}, []MySQLDCDRDataCenter{{"spoke-1", []int32{0}}, {"spoke-2", []int32{1, 2, 3}}}, 4, false},
-		{"both", map[string]int32{"spoke-1": 1, "spoke-2": 5}, []MySQLDCDRDataCenter{{"spoke-1", []int32{0}}, {"spoke-2", []int32{1, 2, 3, 4, 5}}}, 6, false},
+		{"scale up the first", map[string]int32{"spoke-1": 5}, []MySQLDCDRDataCenter{{"spoke-1", []int32{0, 1, 2, 6, 7}}, {"spoke-2", []int32{3, 4, 5}}}, 8, false},
+		{"scale down the first", map[string]int32{"spoke-1": 1}, []MySQLDCDRDataCenter{{"spoke-1", []int32{0, 4, 5}}, {"spoke-2", []int32{1, 2, 3}}}, 4, false},
+		{"scale down both", map[string]int32{"spoke-1": 1, "spoke-2": 1}, []MySQLDCDRDataCenter{{"spoke-1", []int32{0, 2, 3}}, {"spoke-2", []int32{1, 4, 5}}}, 2, false},
+		{"up and down", map[string]int32{"spoke-1": 1, "spoke-2": 5}, nil, 0, true},
 		{"unknown data center", map[string]int32{"spoke-3": 3}, nil, 0, true},
 	}
 	for _, c := range cases {
@@ -201,6 +202,17 @@ func TestDCDRScaledPlacement(t *testing.T) {
 		}
 		if replicas != c.replicas || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: got %v replicas=%d, want %v replicas=%d", c.name, got, replicas, c.want, c.replicas)
+		}
+		// the current replicas keep the current sizes, the new replicas give the targets
+		before, _ := MySQLDCDRGroupSizes(got, 6)
+		after, _ := MySQLDCDRGroupSizes(got, replicas)
+		for dc, n := range map[string]int32{"spoke-1": 3, "spoke-2": 3} {
+			if before[dc] != n {
+				t.Errorf("%s: %s has %d at the current replicas, want %d", c.name, dc, before[dc], n)
+			}
+			if tn, ok := c.targets[dc]; ok && after[dc] != tn {
+				t.Errorf("%s: %s has %d at the new replicas, want %d", c.name, dc, after[dc], tn)
+			}
 		}
 	}
 }
