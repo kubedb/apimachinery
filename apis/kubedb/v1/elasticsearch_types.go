@@ -405,44 +405,29 @@ type ElasticsearchStatus struct {
 }
 
 // ElasticsearchDRPhase is the cross data center DR phase of a distributed Elasticsearch.
-type ElasticsearchDRPhase string
+//
+// Deprecated: use DRPhase.
+type ElasticsearchDRPhase = DRPhase
 
 const (
-	ElasticsearchDRPhaseSteady      ElasticsearchDRPhase = "Steady"
-	ElasticsearchDRPhaseFailingOver ElasticsearchDRPhase = "FailingOver"
-	ElasticsearchDRPhaseFailingBack ElasticsearchDRPhase = "FailingBack"
-	ElasticsearchDRPhaseDegraded    ElasticsearchDRPhase = "Degraded"
+	ElasticsearchDRPhaseSteady      = DRPhaseSteady
+	ElasticsearchDRPhaseFailingOver = DRPhaseFailingOver
+	ElasticsearchDRPhaseFailingBack = DRPhaseFailingBack
+	ElasticsearchDRPhaseDegraded    = DRPhaseDegraded
 )
 
 // ElasticsearchDisasterRecoveryStatus reports the per data center DC-DR view of a distributed
 // Elasticsearch.
+//
+// Protected reports whether the active data center's protected indices currently have a complete,
+// freshly observed CCR copy in a standby data center: every leader user index has an active
+// follower and every follower shard has read from the leader recently.
 type ElasticsearchDisasterRecoveryStatus struct {
-	// ActiveDC is the data center that currently holds the primary DC Lease and takes client writes.
-	// +optional
-	ActiveDC string `json:"activeDC,omitempty"`
-
-	// Phase is the DC-DR phase.
-	// +optional
-	Phase ElasticsearchDRPhase `json:"phase,omitempty"`
+	DisasterRecoveryCommonStatus `json:",inline"`
 
 	// DataCenters is the per data center view, one entry per Member DC.
 	// +optional
 	DataCenters []ElasticsearchDCStatus `json:"dataCenters,omitempty"`
-
-	// LastTransitionTime is when ActiveDC last changed.
-	// +optional
-	LastTransitionTime *metav1.Time `json:"lastTransitionTime,omitempty"`
-
-	// Protected reports whether the active data center's protected indices currently have a complete,
-	// freshly observed CCR copy in a standby data center: every leader user index has an active
-	// follower and every follower shard has read from the leader recently.
-	// +optional
-	Protected *bool `json:"protected,omitempty"`
-
-	// ProtectionMessage explains the current value of Protected, for example which index has no
-	// follower or which standby has not read from the leader recently.
-	// +optional
-	ProtectionMessage string `json:"protectionMessage,omitempty"`
 
 	// Promotion records the progress of the most recent follower promotion, so a promotion that is
 	// interrupted (operator restart, timeout) resumes from the last completed step instead of

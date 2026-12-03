@@ -34791,12 +34791,12 @@ func schema_apimachinery_apis_kubedb_v1alpha2_ClickHouseDisasterRecoveryStatus(r
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ClickHouseDisasterRecoveryStatus reports the DC-DR view of a distributed ClickHouse.",
+				Description: "ClickHouseDisasterRecoveryStatus reports the DC-DR view of a distributed ClickHouse.\n\nProtected reports whether the standby data center can take over within the lag budgets, as of a fresh observation: its learner and replicas follow the active data center.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"activeDC": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ActiveDC is the data center that holds the primary-DC Lease and runs the Keeper voters.",
+							Description: "ActiveDC is the data center that holds the primary-DC Lease and serves writes.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -34816,7 +34816,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_ClickHouseDisasterRecoveryStatus(r
 					},
 					"protected": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Protected reports whether the standby data center can take over within the lag budgets, as of a fresh observation: its learner and replicas follow the active data center.",
+							Description: "Protected reports whether a data center other than the active one can take over within the lag budget, as of a fresh observation. nil means unknown, which must be treated as unprotected.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -41597,12 +41597,12 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDisasterRecoveryStatus(ref c
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MilvusDisasterRecoveryStatus reports the per data center DC-DR view of a Milvus.",
+				Description: "MilvusDisasterRecoveryStatus reports the per data center DC-DR view of a Milvus.\n\nProtected reports whether a standby data center receives the primary's WAL within the lag budget, as of a fresh observation.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"activeDC": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ActiveDC is the data center that holds the primary-DC Lease.",
+							Description: "ActiveDC is the data center that holds the primary-DC Lease and serves writes.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -41610,6 +41610,26 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDisasterRecoveryStatus(ref c
 					"phase": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Phase is the DC-DR phase.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"lastTransitionTime": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LastTransitionTime is when ActiveDC last changed.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"protected": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Protected reports whether a data center other than the active one can take over within the lag budget, as of a fresh observation. nil means unknown, which must be treated as unprotected.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"protectionMessage": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ProtectionMessage explains the current value of Protected.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -41626,26 +41646,6 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDisasterRecoveryStatus(ref c
 									},
 								},
 							},
-						},
-					},
-					"lastTransitionTime": {
-						SchemaProps: spec.SchemaProps{
-							Description: "LastTransitionTime is when ActiveDC last changed.",
-							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
-						},
-					},
-					"protected": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Protected reports whether a standby data center receives the primary's WAL within the lag budget, as of a fresh observation.",
-							Type:        []string{"boolean"},
-							Format:      "",
-						},
-					},
-					"protectionMessage": {
-						SchemaProps: spec.SchemaProps{
-							Description: "ProtectionMessage explains the current value of Protected.",
-							Type:        []string{"string"},
-							Format:      "",
 						},
 					},
 					"lastProtectedAt": {
@@ -46918,12 +46918,12 @@ func schema_apimachinery_apis_kubedb_v1alpha2_RabbitMQDisasterRecoveryStatus(ref
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "RabbitMQDisasterRecoveryStatus reports the per data center DC-DR view of a distributed RabbitMQ.",
+				Description: "RabbitMQDisasterRecoveryStatus reports the per data center DC-DR view of a distributed RabbitMQ.\n\nProtected reports whether a standby data center has a running shovel for every replicated exchange and the outbox backlog is within spec.disasterRecovery.maxLagMessages, as of a fresh observation.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"activeDC": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ActiveDC is the data center that currently holds the primary DC Lease and takes client traffic.",
+							Description: "ActiveDC is the data center that holds the primary-DC Lease and serves writes.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -46931,6 +46931,26 @@ func schema_apimachinery_apis_kubedb_v1alpha2_RabbitMQDisasterRecoveryStatus(ref
 					"phase": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Phase is the DC-DR phase.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"lastTransitionTime": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LastTransitionTime is when ActiveDC last changed.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"protected": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Protected reports whether a data center other than the active one can take over within the lag budget, as of a fresh observation. nil means unknown, which must be treated as unprotected.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"protectionMessage": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ProtectionMessage explains the current value of Protected.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -46947,26 +46967,6 @@ func schema_apimachinery_apis_kubedb_v1alpha2_RabbitMQDisasterRecoveryStatus(ref
 									},
 								},
 							},
-						},
-					},
-					"lastTransitionTime": {
-						SchemaProps: spec.SchemaProps{
-							Description: "LastTransitionTime is when ActiveDC last changed.",
-							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
-						},
-					},
-					"protected": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Protected reports whether a standby data center has a running shovel for every replicated exchange and the outbox backlog is within spec.disasterRecovery.maxLagMessages, as of a fresh observation.",
-							Type:        []string{"boolean"},
-							Format:      "",
-						},
-					},
-					"protectionMessage": {
-						SchemaProps: spec.SchemaProps{
-							Description: "ProtectionMessage explains the current value of Protected.",
-							Type:        []string{"string"},
-							Format:      "",
 						},
 					},
 				},

@@ -17,6 +17,8 @@ limitations under the License.
 package v1alpha2
 
 import (
+	v1 "kubedb.dev/apimachinery/apis/kubedb/v1"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ofstv2 "kmodules.xyz/offshoot-api/api/v2"
 )
@@ -66,13 +68,15 @@ type MilvusCDCSpec struct {
 }
 
 // MilvusDRPhase is the cross data center DR phase of a DC-DR Milvus.
-type MilvusDRPhase string
+//
+// Deprecated: use v1.DRPhase.
+type MilvusDRPhase = v1.DRPhase
 
 const (
-	MilvusDRPhaseSteady      MilvusDRPhase = "Steady"
-	MilvusDRPhaseFailingOver MilvusDRPhase = "FailingOver"
-	MilvusDRPhaseDegraded    MilvusDRPhase = "Degraded"
-	MilvusDRPhaseRebuilding  MilvusDRPhase = "Rebuilding"
+	MilvusDRPhaseSteady      = v1.DRPhaseSteady
+	MilvusDRPhaseFailingOver = v1.DRPhaseFailingOver
+	MilvusDRPhaseDegraded    = v1.DRPhaseDegraded
+	MilvusDRPhaseRebuilding  = v1.DRPhaseRebuilding
 )
 
 // MilvusReplicationRole is the replication role a data center's Milvus reports.
@@ -90,31 +94,15 @@ const (
 )
 
 // MilvusDisasterRecoveryStatus reports the per data center DC-DR view of a Milvus.
+//
+// Protected reports whether a standby data center receives the primary's WAL within the lag budget,
+// as of a fresh observation.
 type MilvusDisasterRecoveryStatus struct {
-	// ActiveDC is the data center that holds the primary-DC Lease.
-	// +optional
-	ActiveDC string `json:"activeDC,omitempty"`
-
-	// Phase is the DC-DR phase.
-	// +optional
-	Phase MilvusDRPhase `json:"phase,omitempty"`
+	v1.DisasterRecoveryCommonStatus `json:",inline"`
 
 	// DataCenters is the per data center view, one entry per Member data center.
 	// +optional
 	DataCenters []MilvusDCStatus `json:"dataCenters,omitempty"`
-
-	// LastTransitionTime is when ActiveDC last changed.
-	// +optional
-	LastTransitionTime *metav1.Time `json:"lastTransitionTime,omitempty"`
-
-	// Protected reports whether a standby data center receives the primary's WAL within the lag
-	// budget, as of a fresh observation.
-	// +optional
-	Protected *bool `json:"protected,omitempty"`
-
-	// ProtectionMessage explains the current value of Protected.
-	// +optional
-	ProtectionMessage string `json:"protectionMessage,omitempty"`
 
 	// LastProtectedAt is when a standby was last observed caught up within the lag budget.
 	// +optional

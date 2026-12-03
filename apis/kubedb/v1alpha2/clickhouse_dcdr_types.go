@@ -53,20 +53,22 @@ const (
 )
 
 // ClickHouseDRPhase is the cross data center DR phase of a distributed ClickHouse.
-type ClickHouseDRPhase string
+//
+// Deprecated: use v1.DRPhase.
+type ClickHouseDRPhase = v1.DRPhase
 
 const (
 	// ClickHouseDRPhaseSteady: the active data center has its Keeper voters, the standby learner and
 	// replicas follow it.
-	ClickHouseDRPhaseSteady ClickHouseDRPhase = "Steady"
+	ClickHouseDRPhaseSteady = v1.DRPhaseSteady
 	// ClickHouseDRPhaseSwitchingOver: a planned switchover is moving the Keeper quorum.
-	ClickHouseDRPhaseSwitchingOver ClickHouseDRPhase = "SwitchingOver"
+	ClickHouseDRPhaseSwitchingOver = v1.DRPhaseSwitchingOver
 	// ClickHouseDRPhaseFailingOver: the standby data center is promoting itself after the Lease moved.
-	ClickHouseDRPhaseFailingOver ClickHouseDRPhase = "FailingOver"
+	ClickHouseDRPhaseFailingOver = v1.DRPhaseFailingOver
 	// ClickHouseDRPhaseFailingBack: the old active data center is rejoining as the standby.
-	ClickHouseDRPhaseFailingBack ClickHouseDRPhase = "FailingBack"
+	ClickHouseDRPhaseFailingBack = v1.DRPhaseFailingBack
 	// ClickHouseDRPhaseDegraded: only one data center is usable.
-	ClickHouseDRPhaseDegraded ClickHouseDRPhase = "Degraded"
+	ClickHouseDRPhaseDegraded = v1.DRPhaseDegraded
 )
 
 // ClickHouseDCKeeperRole is what the Keeper members of a data center are in the ensemble.
@@ -91,27 +93,11 @@ const (
 )
 
 // ClickHouseDisasterRecoveryStatus reports the DC-DR view of a distributed ClickHouse.
+//
+// Protected reports whether the standby data center can take over within the lag budgets, as of a
+// fresh observation: its learner and replicas follow the active data center.
 type ClickHouseDisasterRecoveryStatus struct {
-	// ActiveDC is the data center that holds the primary-DC Lease and runs the Keeper voters.
-	// +optional
-	ActiveDC string `json:"activeDC,omitempty"`
-
-	// Phase is the DC-DR phase.
-	// +optional
-	Phase ClickHouseDRPhase `json:"phase,omitempty"`
-
-	// LastTransitionTime is when ActiveDC last changed.
-	// +optional
-	LastTransitionTime *metav1.Time `json:"lastTransitionTime,omitempty"`
-
-	// Protected reports whether the standby data center can take over within the lag budgets, as of a
-	// fresh observation: its learner and replicas follow the active data center.
-	// +optional
-	Protected *bool `json:"protected,omitempty"`
-
-	// ProtectionMessage explains the current value of Protected.
-	// +optional
-	ProtectionMessage string `json:"protectionMessage,omitempty"`
+	v1.DisasterRecoveryCommonStatus `json:",inline"`
 
 	// KeeperLeader is the Keeper pod that currently leads the ensemble.
 	// +optional

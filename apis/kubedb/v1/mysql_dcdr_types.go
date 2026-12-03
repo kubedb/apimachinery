@@ -42,43 +42,28 @@ type MySQLDCDRSpec struct {
 }
 
 // MySQLDRPhase is the cross data center DR phase of a distributed MySQL.
-type MySQLDRPhase string
+//
+// Deprecated: use DRPhase.
+type MySQLDRPhase = DRPhase
 
 const (
-	MySQLDRPhaseSteady      MySQLDRPhase = "Steady"
-	MySQLDRPhaseFailingOver MySQLDRPhase = "FailingOver"
-	MySQLDRPhaseFailingBack MySQLDRPhase = "FailingBack"
-	MySQLDRPhaseDegraded    MySQLDRPhase = "Degraded"
+	MySQLDRPhaseSteady      = DRPhaseSteady
+	MySQLDRPhaseFailingOver = DRPhaseFailingOver
+	MySQLDRPhaseFailingBack = DRPhaseFailingBack
+	MySQLDRPhaseDegraded    = DRPhaseDegraded
 )
 
 // MySQLDisasterRecoveryStatus reports the per data center DC-DR view of a distributed MySQL.
+//
+// Protected reports whether at least one Member data center other than the active one has its
+// replication channel running (IO and SQL threads ON) within the lag budget, as of a fresh
+// observation.
 type MySQLDisasterRecoveryStatus struct {
-	// ActiveDC is the data center that currently holds the primary DC Lease and runs the writable
-	// Group Replication primary.
-	// +optional
-	ActiveDC string `json:"activeDC,omitempty"`
-
-	// Phase is the DC-DR phase.
-	// +optional
-	Phase MySQLDRPhase `json:"phase,omitempty"`
+	DisasterRecoveryCommonStatus `json:",inline"`
 
 	// DataCenters is the per data center view, one entry per Member DC.
 	// +optional
 	DataCenters []MySQLDCStatus `json:"dataCenters,omitempty"`
-
-	// LastTransitionTime is when ActiveDC last changed.
-	// +optional
-	LastTransitionTime *metav1.Time `json:"lastTransitionTime,omitempty"`
-
-	// Protected reports whether at least one Member data center other than the active one has its
-	// replication channel running (IO and SQL threads ON) within the lag budget, as of a fresh
-	// observation.
-	// +optional
-	Protected *bool `json:"protected,omitempty"`
-
-	// ProtectionMessage explains the current value of Protected.
-	// +optional
-	ProtectionMessage string `json:"protectionMessage,omitempty"`
 }
 
 // MySQLDCStatus is one data center's local view inside a distributed MySQL.

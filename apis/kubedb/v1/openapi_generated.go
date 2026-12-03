@@ -587,6 +587,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"kubedb.dev/apimachinery/apis/kubedb/v1.ConnectionPoolConfig":                                schema_apimachinery_apis_kubedb_v1_ConnectionPoolConfig(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.ConsumerNamespaces":                                  schema_apimachinery_apis_kubedb_v1_ConsumerNamespaces(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.Database":                                            schema_apimachinery_apis_kubedb_v1_Database(ref),
+		"kubedb.dev/apimachinery/apis/kubedb/v1.DisasterRecoveryCommonStatus":                        schema_apimachinery_apis_kubedb_v1_DisasterRecoveryCommonStatus(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.Elasticsearch":                                       schema_apimachinery_apis_kubedb_v1_Elasticsearch(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.ElasticsearchClusterTopology":                        schema_apimachinery_apis_kubedb_v1_ElasticsearchClusterTopology(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.ElasticsearchDCStatus":                               schema_apimachinery_apis_kubedb_v1_ElasticsearchDCStatus(ref),
@@ -33940,6 +33941,55 @@ func schema_apimachinery_apis_kubedb_v1_Database(ref common.ReferenceCallback) c
 	}
 }
 
+func schema_apimachinery_apis_kubedb_v1_DisasterRecoveryCommonStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "DisasterRecoveryCommonStatus is the part of the DC-DR status every distributed database reports. Database status types embed it inline, so its fields keep their JSON names.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"activeDC": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ActiveDC is the data center that holds the primary-DC Lease and serves writes.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"phase": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Phase is the DC-DR phase.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"lastTransitionTime": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LastTransitionTime is when ActiveDC last changed.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"protected": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Protected reports whether a data center other than the active one can take over within the lag budget, as of a fresh observation. nil means unknown, which must be treated as unprotected.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"protectionMessage": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ProtectionMessage explains the current value of Protected.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+				},
+			},
+		},
+		Dependencies: []string{
+			"k8s.io/apimachinery/pkg/apis/meta/v1.Time"},
+	}
+}
+
 func schema_apimachinery_apis_kubedb_v1_Elasticsearch(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -34206,12 +34256,12 @@ func schema_apimachinery_apis_kubedb_v1_ElasticsearchDisasterRecoveryStatus(ref 
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ElasticsearchDisasterRecoveryStatus reports the per data center DC-DR view of a distributed Elasticsearch.",
+				Description: "ElasticsearchDisasterRecoveryStatus reports the per data center DC-DR view of a distributed Elasticsearch.\n\nProtected reports whether the active data center's protected indices currently have a complete, freshly observed CCR copy in a standby data center: every leader user index has an active follower and every follower shard has read from the leader recently.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"activeDC": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ActiveDC is the data center that currently holds the primary DC Lease and takes client writes.",
+							Description: "ActiveDC is the data center that holds the primary-DC Lease and serves writes.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -34219,6 +34269,26 @@ func schema_apimachinery_apis_kubedb_v1_ElasticsearchDisasterRecoveryStatus(ref 
 					"phase": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Phase is the DC-DR phase.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"lastTransitionTime": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LastTransitionTime is when ActiveDC last changed.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"protected": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Protected reports whether a data center other than the active one can take over within the lag budget, as of a fresh observation. nil means unknown, which must be treated as unprotected.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"protectionMessage": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ProtectionMessage explains the current value of Protected.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -34235,26 +34305,6 @@ func schema_apimachinery_apis_kubedb_v1_ElasticsearchDisasterRecoveryStatus(ref 
 									},
 								},
 							},
-						},
-					},
-					"lastTransitionTime": {
-						SchemaProps: spec.SchemaProps{
-							Description: "LastTransitionTime is when ActiveDC last changed.",
-							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
-						},
-					},
-					"protected": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Protected reports whether the active data center's protected indices currently have a complete, freshly observed CCR copy in a standby data center: every leader user index has an active follower and every follower shard has read from the leader recently.",
-							Type:        []string{"boolean"},
-							Format:      "",
-						},
-					},
-					"protectionMessage": {
-						SchemaProps: spec.SchemaProps{
-							Description: "ProtectionMessage explains the current value of Protected, for example which index has no follower or which standby has not read from the leader recently.",
-							Type:        []string{"string"},
-							Format:      "",
 						},
 					},
 					"promotion": {
@@ -35814,12 +35864,12 @@ func schema_apimachinery_apis_kubedb_v1_MariaDBDisasterRecoveryStatus(ref common
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MariaDBDisasterRecoveryStatus reports the per data center DC-DR view of a distributed MariaDB.",
+				Description: "MariaDBDisasterRecoveryStatus reports the per data center DC-DR view of a distributed MariaDB.\n\nProtected reports whether at least one Member data center other than the active one has its replication channel running (IO and SQL threads ON) within the lag budget, as of a fresh observation.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"activeDC": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ActiveDC is the data center that currently holds the primary DC Lease and runs the writable Galera cluster.",
+							Description: "ActiveDC is the data center that holds the primary-DC Lease and serves writes.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -35827,6 +35877,26 @@ func schema_apimachinery_apis_kubedb_v1_MariaDBDisasterRecoveryStatus(ref common
 					"phase": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Phase is the DC-DR phase.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"lastTransitionTime": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LastTransitionTime is when ActiveDC last changed.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"protected": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Protected reports whether a data center other than the active one can take over within the lag budget, as of a fresh observation. nil means unknown, which must be treated as unprotected.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"protectionMessage": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ProtectionMessage explains the current value of Protected.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -35843,26 +35913,6 @@ func schema_apimachinery_apis_kubedb_v1_MariaDBDisasterRecoveryStatus(ref common
 									},
 								},
 							},
-						},
-					},
-					"lastTransitionTime": {
-						SchemaProps: spec.SchemaProps{
-							Description: "LastTransitionTime is when ActiveDC last changed.",
-							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
-						},
-					},
-					"protected": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Protected reports whether at least one Member data center other than the active one has its replication channel running (IO and SQL threads ON) within the lag budget, as of a fresh observation.",
-							Type:        []string{"boolean"},
-							Format:      "",
-						},
-					},
-					"protectionMessage": {
-						SchemaProps: spec.SchemaProps{
-							Description: "ProtectionMessage explains the current value of Protected.",
-							Type:        []string{"string"},
-							Format:      "",
 						},
 					},
 				},
@@ -37354,12 +37404,12 @@ func schema_apimachinery_apis_kubedb_v1_MySQLDisasterRecoveryStatus(ref common.R
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MySQLDisasterRecoveryStatus reports the per data center DC-DR view of a distributed MySQL.",
+				Description: "MySQLDisasterRecoveryStatus reports the per data center DC-DR view of a distributed MySQL.\n\nProtected reports whether at least one Member data center other than the active one has its replication channel running (IO and SQL threads ON) within the lag budget, as of a fresh observation.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"activeDC": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ActiveDC is the data center that currently holds the primary DC Lease and runs the writable Group Replication primary.",
+							Description: "ActiveDC is the data center that holds the primary-DC Lease and serves writes.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -37367,6 +37417,26 @@ func schema_apimachinery_apis_kubedb_v1_MySQLDisasterRecoveryStatus(ref common.R
 					"phase": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Phase is the DC-DR phase.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"lastTransitionTime": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LastTransitionTime is when ActiveDC last changed.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"protected": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Protected reports whether a data center other than the active one can take over within the lag budget, as of a fresh observation. nil means unknown, which must be treated as unprotected.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"protectionMessage": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ProtectionMessage explains the current value of Protected.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -37383,26 +37453,6 @@ func schema_apimachinery_apis_kubedb_v1_MySQLDisasterRecoveryStatus(ref common.R
 									},
 								},
 							},
-						},
-					},
-					"lastTransitionTime": {
-						SchemaProps: spec.SchemaProps{
-							Description: "LastTransitionTime is when ActiveDC last changed.",
-							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
-						},
-					},
-					"protected": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Protected reports whether at least one Member data center other than the active one has its replication channel running (IO and SQL threads ON) within the lag budget, as of a fresh observation.",
-							Type:        []string{"boolean"},
-							Format:      "",
-						},
-					},
-					"protectionMessage": {
-						SchemaProps: spec.SchemaProps{
-							Description: "ProtectionMessage explains the current value of Protected.",
-							Type:        []string{"string"},
-							Format:      "",
 						},
 					},
 				},
@@ -38764,12 +38814,12 @@ func schema_apimachinery_apis_kubedb_v1_PostgresDisasterRecoveryStatus(ref commo
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "PostgresDisasterRecoveryStatus reports the per data center DC-DR view of a distributed Postgres. The cross-DC decision is owned by the dr-controlplane primary-DC Lease; this status reflects it on the single Database object.",
+				Description: "PostgresDisasterRecoveryStatus reports the per data center DC-DR view of a distributed Postgres. The cross-DC decision is owned by the dr-controlplane primary-DC Lease; this status reflects it on the single Database object.\n\nProtected reports whether the database currently has cross data center DR protection: at least one Member data center other than the active one is confirmed to be streaming within the lag budget, as of a fresh observation.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"activeDC": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ActiveDC is the data center that currently holds the primary DC Lease and runs the writable primary.",
+							Description: "ActiveDC is the data center that holds the primary-DC Lease and serves writes.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -38777,6 +38827,26 @@ func schema_apimachinery_apis_kubedb_v1_PostgresDisasterRecoveryStatus(ref commo
 					"phase": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Phase is the DC-DR phase.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"lastTransitionTime": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LastTransitionTime is when ActiveDC last changed.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"protected": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Protected reports whether a data center other than the active one can take over within the lag budget, as of a fresh observation. nil means unknown, which must be treated as unprotected.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"protectionMessage": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ProtectionMessage explains the current value of Protected.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -38793,26 +38863,6 @@ func schema_apimachinery_apis_kubedb_v1_PostgresDisasterRecoveryStatus(ref commo
 									},
 								},
 							},
-						},
-					},
-					"lastTransitionTime": {
-						SchemaProps: spec.SchemaProps{
-							Description: "LastTransitionTime is when ActiveDC last changed.",
-							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
-						},
-					},
-					"protected": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Protected reports whether the database currently has cross data center DR protection: at least one Member data center other than the active one is confirmed to be streaming within the lag budget, as of a fresh observation.\n\nThis is deliberately separate from Phase and from the per-DC Healthy flags. After every promotion there is a window in which the new primary is up and serving while the demoted data center has not finished re-cascading, so the database is running with no surviving copy of its writes anywhere else. A second fault landing in that window is roughly twice as expensive as the first. Protected is the field that answers \"is it safe to do this again yet\" without having to infer it from lag and health.\n\nnil means unknown, which is NOT the same as false: the hub could not establish the protection state this cycle. Treat unknown as unprotected when deciding whether to proceed with a planned operation.",
-							Type:        []string{"boolean"},
-							Format:      "",
-						},
-					},
-					"protectionMessage": {
-						SchemaProps: spec.SchemaProps{
-							Description: "ProtectionMessage explains the current value of Protected in operator-facing terms, for example which data center is not streaming yet, or why protection could not be established.",
-							Type:        []string{"string"},
-							Format:      "",
 						},
 					},
 				},

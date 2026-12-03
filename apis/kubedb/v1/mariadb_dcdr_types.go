@@ -38,43 +38,28 @@ type MariaDBDCDRSpec struct {
 }
 
 // MariaDBDRPhase is the cross data center DR phase of a distributed MariaDB.
-type MariaDBDRPhase string
+//
+// Deprecated: use DRPhase.
+type MariaDBDRPhase = DRPhase
 
 const (
-	MariaDBDRPhaseSteady      MariaDBDRPhase = "Steady"
-	MariaDBDRPhaseFailingOver MariaDBDRPhase = "FailingOver"
-	MariaDBDRPhaseFailingBack MariaDBDRPhase = "FailingBack"
-	MariaDBDRPhaseDegraded    MariaDBDRPhase = "Degraded"
+	MariaDBDRPhaseSteady      = DRPhaseSteady
+	MariaDBDRPhaseFailingOver = DRPhaseFailingOver
+	MariaDBDRPhaseFailingBack = DRPhaseFailingBack
+	MariaDBDRPhaseDegraded    = DRPhaseDegraded
 )
 
 // MariaDBDisasterRecoveryStatus reports the per data center DC-DR view of a distributed MariaDB.
+//
+// Protected reports whether at least one Member data center other than the active one has its
+// replication channel running (IO and SQL threads ON) within the lag budget, as of a fresh
+// observation.
 type MariaDBDisasterRecoveryStatus struct {
-	// ActiveDC is the data center that currently holds the primary DC Lease and runs the writable
-	// Galera cluster.
-	// +optional
-	ActiveDC string `json:"activeDC,omitempty"`
-
-	// Phase is the DC-DR phase.
-	// +optional
-	Phase MariaDBDRPhase `json:"phase,omitempty"`
+	DisasterRecoveryCommonStatus `json:",inline"`
 
 	// DataCenters is the per data center view, one entry per Member DC.
 	// +optional
 	DataCenters []MariaDBDCStatus `json:"dataCenters,omitempty"`
-
-	// LastTransitionTime is when ActiveDC last changed.
-	// +optional
-	LastTransitionTime *metav1.Time `json:"lastTransitionTime,omitempty"`
-
-	// Protected reports whether at least one Member data center other than the active one has its
-	// replication channel running (IO and SQL threads ON) within the lag budget, as of a fresh
-	// observation.
-	// +optional
-	Protected *bool `json:"protected,omitempty"`
-
-	// ProtectionMessage explains the current value of Protected.
-	// +optional
-	ProtectionMessage string `json:"protectionMessage,omitempty"`
 }
 
 // MariaDBDCStatus is one data center's local view inside a distributed MariaDB.

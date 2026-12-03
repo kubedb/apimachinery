@@ -51,48 +51,34 @@ const (
 )
 
 // RabbitMQDRPhase is the cross data center DR phase of a distributed RabbitMQ.
-type RabbitMQDRPhase string
+//
+// Deprecated: use v1.DRPhase.
+type RabbitMQDRPhase = v1.DRPhase
 
 const (
 	// RabbitMQDRPhaseSteady: the active data center is open and the standby follows it.
-	RabbitMQDRPhaseSteady RabbitMQDRPhase = "Steady"
+	RabbitMQDRPhaseSteady = v1.DRPhaseSteady
 	// RabbitMQDRPhaseSwitchingOver: a planned switchover is draining the link.
-	RabbitMQDRPhaseSwitchingOver RabbitMQDRPhase = "SwitchingOver"
+	RabbitMQDRPhaseSwitchingOver = v1.DRPhaseSwitchingOver
 	// RabbitMQDRPhaseFailingOver: the Lease moved and the new active data center is being opened.
-	RabbitMQDRPhaseFailingOver RabbitMQDRPhase = "FailingOver"
+	RabbitMQDRPhaseFailingOver = v1.DRPhaseFailingOver
 	// RabbitMQDRPhaseFailingBack: a returning data center is being reseeded as the standby.
-	RabbitMQDRPhaseFailingBack RabbitMQDRPhase = "FailingBack"
+	RabbitMQDRPhaseFailingBack = v1.DRPhaseFailingBack
 	// RabbitMQDRPhaseDegraded: only one data center is usable.
-	RabbitMQDRPhaseDegraded RabbitMQDRPhase = "Degraded"
+	RabbitMQDRPhaseDegraded = v1.DRPhaseDegraded
 )
 
 // RabbitMQDisasterRecoveryStatus reports the per data center DC-DR view of a distributed RabbitMQ.
+//
+// Protected reports whether a standby data center has a running shovel for every replicated
+// exchange and the outbox backlog is within spec.disasterRecovery.maxLagMessages, as of a fresh
+// observation.
 type RabbitMQDisasterRecoveryStatus struct {
-	// ActiveDC is the data center that currently holds the primary DC Lease and takes client traffic.
-	// +optional
-	ActiveDC string `json:"activeDC,omitempty"`
-
-	// Phase is the DC-DR phase.
-	// +optional
-	Phase RabbitMQDRPhase `json:"phase,omitempty"`
+	v1.DisasterRecoveryCommonStatus `json:",inline"`
 
 	// DataCenters is the per data center view, one entry per Member DC.
 	// +optional
 	DataCenters []RabbitMQDCStatus `json:"dataCenters,omitempty"`
-
-	// LastTransitionTime is when ActiveDC last changed.
-	// +optional
-	LastTransitionTime *metav1.Time `json:"lastTransitionTime,omitempty"`
-
-	// Protected reports whether a standby data center has a running shovel for every replicated
-	// exchange and the outbox backlog is within spec.disasterRecovery.maxLagMessages, as of a fresh
-	// observation.
-	// +optional
-	Protected *bool `json:"protected,omitempty"`
-
-	// ProtectionMessage explains the current value of Protected.
-	// +optional
-	ProtectionMessage string `json:"protectionMessage,omitempty"`
 }
 
 // RabbitMQDCStatus is one data center's local view inside a distributed RabbitMQ.
