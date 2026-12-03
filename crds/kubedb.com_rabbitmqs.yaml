@@ -4046,10 +4046,6 @@ spec:
                   lastTransitionTime:
                     format: date-time
                     type: string
-                  message:
-                    type: string
-                  permittedDC:
-                    type: string
                   phase:
                     type: string
                   protected:

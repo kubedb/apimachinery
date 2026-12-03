@@ -46,8 +46,6 @@ const (
 	RabbitMQDCDROutboxPrefix = "dr.outbox."
 	// RabbitMQDCDRShovelPrefix prefixes the dynamic shovel of every replicated exchange.
 	RabbitMQDCDRShovelPrefix = "dr-link-"
-	// RabbitMQDCDRPermitParameter is the global parameter the hub writes on the active data center.
-	RabbitMQDCDRPermitParameter = "kubedb-dcdr-permit"
 	// RabbitMQDCDRPermissionsParameter holds the saved vhost permissions of a fenced data center.
 	RabbitMQDCDRPermissionsParameter = "kubedb-dcdr-permissions"
 )
@@ -95,15 +93,6 @@ type RabbitMQDisasterRecoveryStatus struct {
 	// ProtectionMessage explains the current value of Protected.
 	// +optional
 	ProtectionMessage string `json:"protectionMessage,omitempty"`
-
-	// PermittedDC is the data center the hub last wrote the permit for, with the Lease it was written
-	// under.
-	// +optional
-	PermittedDC string `json:"permittedDC,omitempty"`
-
-	// Message explains a blocked failover or the last error.
-	// +optional
-	Message string `json:"message,omitempty"`
 }
 
 // RabbitMQDCStatus is one data center's local view inside a distributed RabbitMQ.

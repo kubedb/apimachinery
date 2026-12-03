@@ -46969,20 +46969,6 @@ func schema_apimachinery_apis_kubedb_v1alpha2_RabbitMQDisasterRecoveryStatus(ref
 							Format:      "",
 						},
 					},
-					"permittedDC": {
-						SchemaProps: spec.SchemaProps{
-							Description: "PermittedDC is the data center the hub last wrote the permit for, with the Lease it was written under.",
-							Type:        []string{"string"},
-							Format:      "",
-						},
-					},
-					"message": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Message explains a blocked failover or the last error.",
-							Type:        []string{"string"},
-							Format:      "",
-						},
-					},
 				},
 			},
 		},
