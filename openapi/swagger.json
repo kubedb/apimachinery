@@ -25301,6 +25301,14 @@
             "default": ""
           }
         },
+        "innoDBCluster": {
+          "description": "List of all accepted versions for upgrade request of an InnoDBCluster. If both allowlist and denylist innoDBCluster are empty, groupReplication is used.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "default": ""
+          }
+        },
         "standalone": {
           "description": "List of all accepted versions for upgrade request of a Standalone server. empty indicates all accepted",
           "type": "array",
@@ -25342,6 +25350,14 @@
       "properties": {
         "groupReplication": {
           "description": "List of all rejected versions for upgrade request of a GroupReplication cluster",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "innoDBCluster": {
+          "description": "List of all rejected versions for upgrade request of an InnoDBCluster. If both allowlist and denylist innoDBCluster are empty, groupReplication is used.",
           "type": "array",
           "items": {
             "type": "string",
