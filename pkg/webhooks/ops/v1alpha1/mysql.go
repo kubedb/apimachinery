@@ -239,12 +239,16 @@ func (w *MySQLOpsRequestCustomWebhook) validateMySQLUpdateVersionOpsRequest(db *
 		return err
 	}
 
-	var list []string
+	var mode *string
 	if db.Spec.Topology != nil {
-		list, err = getUpgradableVersions(cur.Spec.UpdateConstraints.Allowlist.GroupReplication, cur.Spec.UpdateConstraints.Denylist.GroupReplication, &versions)
-	} else {
-		list, err = getUpgradableVersions(cur.Spec.UpdateConstraints.Allowlist.Standalone, cur.Spec.UpdateConstraints.Denylist.Standalone, &versions)
+		m := ""
+		if db.Spec.Topology.Mode != nil {
+			m = string(*db.Spec.Topology.Mode)
+		}
+		mode = &m
 	}
+	allowlist, denylist := cur.UpdateConstraintsFor(mode)
+	list, err := getUpgradableVersions(allowlist, denylist, &versions)
 	if err != nil {
 		return err
 	}

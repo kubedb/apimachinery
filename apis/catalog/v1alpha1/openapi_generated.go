@@ -38900,6 +38900,21 @@ func schema_apimachinery_apis_catalog_v1alpha1_MySQLVersionAllowlist(ref common.
 							},
 						},
 					},
+					"innoDBCluster": {
+						SchemaProps: spec.SchemaProps{
+							Description: "List of all accepted versions for upgrade request of an InnoDBCluster. If both allowlist and denylist innoDBCluster are empty, groupReplication is used.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
+									},
+								},
+							},
+						},
+					},
 				},
 			},
 		},
@@ -38972,6 +38987,21 @@ func schema_apimachinery_apis_catalog_v1alpha1_MySQLVersionDenylist(ref common.R
 					"groupReplication": {
 						SchemaProps: spec.SchemaProps{
 							Description: "List of all rejected versions for upgrade request of a GroupReplication cluster",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
+									},
+								},
+							},
+						},
+					},
+					"innoDBCluster": {
+						SchemaProps: spec.SchemaProps{
+							Description: "List of all rejected versions for upgrade request of an InnoDBCluster. If both allowlist and denylist innoDBCluster are empty, groupReplication is used.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
