@@ -38,6 +38,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/mergepatch"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	"k8s.io/utils/ptr"
 	meta_util "kmodules.xyz/client-go/meta"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -69,7 +70,7 @@ func (w *MariaDBOpsRequestCustomWebhook) ValidateCreate(ctx context.Context, obj
 		return nil, fmt.Errorf("expected an MariaDBOpsRequest object but got %T", obj)
 	}
 	mdLog.Info("validate create", "name", ops.Name)
-	return nil, w.validateCreateOrUpdate(ops)
+	return nil, w.validateCreateOrUpdate(ops, true)
 }
 
 // ValidateUpdate implements webhooin.Validator so a webhook will be registered for the type
@@ -89,7 +90,7 @@ func (w *MariaDBOpsRequestCustomWebhook) ValidateUpdate(ctx context.Context, old
 		return nil, err
 	}
 
-	if err := w.validateCreateOrUpdate(ops); err != nil {
+	if err := w.validateCreateOrUpdate(ops, false); err != nil {
 		return nil, err
 	}
 
@@ -108,7 +109,7 @@ func (w *MariaDBOpsRequestCustomWebhook) ValidateDelete(ctx context.Context, obj
 	return nil, nil
 }
 
-func (w *MariaDBOpsRequestCustomWebhook) validateCreateOrUpdate(req *opsapi.MariaDBOpsRequest) error {
+func (w *MariaDBOpsRequestCustomWebhook) validateCreateOrUpdate(req *opsapi.MariaDBOpsRequest, isCreate bool) error {
 	if validType, _ := arrays.Contains(opsapi.MariaDBOpsRequestTypeNames(), string(req.Spec.Type)); !validType {
 		return field.Invalid(field.NewPath("spec").Child("type"), req.Name,
 			fmt.Sprintf("defined OpsRequestType %s is not supported, supported types for MariaDB are %s", req.Spec.Type, strings.Join(opsapi.MariaDBOpsRequestTypeNames(), ", ")))
@@ -119,17 +120,25 @@ func (w *MariaDBOpsRequestCustomWebhook) validateCreateOrUpdate(req *opsapi.Mari
 		return field.Invalid(field.NewPath("spec").Child("databaseRef"), req.Name, err.Error())
 	}
 
+	// A DC-DR MariaDB runs only the ops types with a DC-DR implementation; the ops-manager refuses the
+	// rest too, before pausing anything.
+	if isCreate {
+		if why := opsapi.MariaDBDCDROpsRefusal(db, req); why != "" {
+			return field.Forbidden(field.NewPath("spec").Child("type"), why)
+		}
+	}
+
 	var allErr field.ErrorList
 	switch opsapi.MariaDBOpsRequestType(req.GetRequestType()) {
 	case opsapi.MariaDBOpsRequestTypeRestart:
 	case opsapi.MariaDBOpsRequestTypeVerticalScaling:
-		if err := w.validateMariaDBScalingOpsRequest(db, req); err != nil {
+		if err := w.validateMariaDBScalingOpsRequest(db, req, isCreate); err != nil {
 			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("verticalScaling"),
 				req.Name,
 				err.Error()))
 		}
 	case opsapi.MariaDBOpsRequestTypeHorizontalScaling:
-		if err := w.validateMariaDBScalingOpsRequest(db, req); err != nil {
+		if err := w.validateMariaDBScalingOpsRequest(db, req, isCreate); err != nil {
 			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("horizontalScaling"),
 				req.Name,
 				err.Error()))
@@ -250,7 +259,7 @@ func (w *MariaDBOpsRequestCustomWebhook) validateMariaDBUpdateVersionOpsRequest(
 	return nil
 }
 
-func (w *MariaDBOpsRequestCustomWebhook) validateMariaDBScalingOpsRequest(db *dbapi.MariaDB, req *opsapi.MariaDBOpsRequest) error {
+func (w *MariaDBOpsRequestCustomWebhook) validateMariaDBScalingOpsRequest(db *dbapi.MariaDB, req *opsapi.MariaDBOpsRequest, isCreate bool) error {
 	if req.Spec.Type == opsapi.MariaDBOpsRequestTypeHorizontalScaling {
 		if req.Spec.HorizontalScaling == nil {
 			return errors.New("`spec.Scale.HorizontalScaling` field is nil")
@@ -258,6 +267,20 @@ func (w *MariaDBOpsRequestCustomWebhook) validateMariaDBScalingOpsRequest(db *db
 
 		if err := w.ensureMariaDBCluster(db); err != nil {
 			return err
+		}
+		hs := req.Spec.HorizontalScaling
+		if db.IsDCDRDistributed() {
+			// Checked when the request is created.
+			if !isCreate {
+				return nil
+			}
+			return w.validateMariaDBDCDRHorizontalScaling(db, hs)
+		}
+		if len(hs.DataCenters) > 0 {
+			return errors.New("`spec.horizontalScaling.dataCenters` is only supported for a DC-DR MariaDB")
+		}
+		if hs.Member == nil {
+			return errors.New("`spec.horizontalScaling.member` is required")
 		}
 
 		if *req.Spec.HorizontalScaling.Member <= int32(2) || *req.Spec.HorizontalScaling.Member > int32(9) {
@@ -377,4 +400,26 @@ func (w *MariaDBOpsRequestCustomWebhook) validateMariaDBRotateAuthenticationOpsR
 		}
 	}
 	return nil
+}
+
+// validateMariaDBDCDRHorizontalScaling checks a HorizontalScaling of a DC-DR MariaDB: every data
+// center must end with 1 or an odd 3 to 9 Galera nodes, at least one with 3 or more.
+func (w *MariaDBOpsRequestCustomWebhook) validateMariaDBDCDRHorizontalScaling(db *dbapi.MariaDB, hs *opsapi.MariaDBHorizontalScalingSpec) error {
+	targets, err := hs.DCDRTargets()
+	if err != nil {
+		return err
+	}
+	name, placed, err := getDCDRPlacement(w.DefaultClient, db.Spec.PodTemplate.Spec.PodPlacementPolicy)
+	if err != nil {
+		return err
+	}
+	placed, replicas, err := dcdrScale(placed, ptr.Deref(db.Spec.Replicas, 0), hs.Member, targets)
+	if err != nil {
+		return fmt.Errorf("PlacementPolicy %q: %w", name, err)
+	}
+	names, counts, err := dbapi.MariaDBDCDRNodeCounts(placed, replicas)
+	if err != nil {
+		return fmt.Errorf("PlacementPolicy %q: %w", name, err)
+	}
+	return db.ValidateDCDR(names, counts)
 }

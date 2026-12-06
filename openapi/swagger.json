@@ -24598,6 +24598,19 @@
         }
       ]
     },
+    "dev.kubedb.apimachinery.apis.catalog.v1alpha1.ElasticsearchVersionCoordinator": {
+      "description": "ElasticsearchVersionCoordinator is the Elasticsearch DC-DR coordinator image.",
+      "type": "object",
+      "required": [
+        "image"
+      ],
+      "properties": {
+        "image": {
+          "type": "string",
+          "default": ""
+        }
+      }
+    },
     "dev.kubedb.apimachinery.apis.catalog.v1alpha1.ElasticsearchVersionDashboardInitContainer": {
       "description": "ElasticsearchVersionDashboardInitContainer is the ElasticsearchDashboard Container initializer",
       "type": "object",
@@ -24717,6 +24730,11 @@
           "description": "Authentication plugin used by Elasticsearch cluster",
           "type": "string",
           "default": ""
+        },
+        "coordinator": {
+          "description": "Coordinator is the DC-DR coordinator image (es-coordinator).",
+          "default": {},
+          "$ref": "#/definitions/dev.kubedb.apimachinery.apis.catalog.v1alpha1.ElasticsearchVersionCoordinator"
         },
         "dashboard": {
           "description": "Dashboard Image",
@@ -31579,10 +31597,39 @@
         }
       }
     },
+    "dev.kubedb.apimachinery.apis.ops.v1alpha1.ElasticsearchHorizontalScalingDC": {
+      "description": "ElasticsearchHorizontalScalingDC is a per data center node-count target for scaling a distributed DC-DR Elasticsearch.",
+      "type": "object",
+      "required": [
+        "clusterName",
+        "replicas"
+      ],
+      "properties": {
+        "clusterName": {
+          "description": "ClusterName is the data center, named by its OCM managed cluster, matching a Member distributionRule in the Elasticsearch PlacementPolicy.",
+          "type": "string",
+          "default": ""
+        },
+        "replicas": {
+          "description": "Replicas is the desired local node count for this data center.",
+          "type": "integer",
+          "format": "int32",
+          "default": 0
+        }
+      }
+    },
     "dev.kubedb.apimachinery.apis.ops.v1alpha1.ElasticsearchHorizontalScalingSpec": {
       "description": "ElasticsearchHorizontalScalingSpec contains the horizontal scaling information of an Elasticsearch cluster",
       "type": "object",
       "properties": {
+        "dataCenters": {
+          "description": "DataCenters scales individual data centers of a distributed DC-DR Elasticsearch.",
+          "type": "array",
+          "items": {
+            "default": {},
+            "$ref": "#/definitions/dev.kubedb.apimachinery.apis.ops.v1alpha1.ElasticsearchHorizontalScalingDC"
+          }
+        },
         "node": {
           "description": "Number of combined (i.e. master, data, ingest) node",
           "type": "integer",
@@ -32575,9 +32622,38 @@
         }
       }
     },
+    "dev.kubedb.apimachinery.apis.ops.v1alpha1.MySQLHorizontalScalingDC": {
+      "description": "MySQLHorizontalScalingDC is the member count of one data center of a DC-DR MySQL.",
+      "type": "object",
+      "required": [
+        "clusterName",
+        "replicas"
+      ],
+      "properties": {
+        "clusterName": {
+          "description": "ClusterName is the data center, a Member distributionRule of the PlacementPolicy.",
+          "type": "string",
+          "default": ""
+        },
+        "replicas": {
+          "description": "Replicas is the member count of this data center.",
+          "type": "integer",
+          "format": "int32",
+          "default": 0
+        }
+      }
+    },
     "dev.kubedb.apimachinery.apis.ops.v1alpha1.MySQLHorizontalScalingSpec": {
       "type": "object",
       "properties": {
+        "dataCenters": {
+          "description": "DataCenters sets the member count of individual data centers of a DC-DR MySQL.",
+          "type": "array",
+          "items": {
+            "default": {},
+            "$ref": "#/definitions/dev.kubedb.apimachinery.apis.ops.v1alpha1.MySQLHorizontalScalingDC"
+          }
+        },
         "member": {
           "description": "Number of nodes/members of the group",
           "type": "integer",

@@ -252,6 +252,12 @@ func (w MariaDBCustomWebhook) validateEnvsForAllContainers(db *dbapi.MariaDB) er
 }
 
 func (w MariaDBCustomWebhook) validateUpdate(obj, oldObj *dbapi.MariaDB) error {
+	// The dr.kubedb.com/enabled annotation selects the DC-DR layout (one Galera cluster per data
+	// center) over the stretched Galera cluster: adding or removing it on a live database would switch
+	// the layout.
+	if oldObj.IsDCDRDistributed() != obj.IsDCDRDistributed() {
+		return fmt.Errorf("the %s annotation and spec.distributed of a DC-DR mariadb are immutable", dbapi.DCDREnabledAnnotation)
+	}
 	preconditions := meta_util.PreConditionSet{
 		Set: sets.New[string](
 			"spec.storageType",
@@ -260,6 +266,11 @@ func (w MariaDBCustomWebhook) validateUpdate(obj, oldObj *dbapi.MariaDB) error {
 	// Once the database has been initialized, don't let update the "spec.init" section
 	if oldObj.Spec.Init != nil && oldObj.Spec.Init.Initialized {
 		preconditions.Insert("spec.init")
+	}
+	// A DC-DR database cannot be turned into a non distributed one (or the reverse): the PetSets,
+	// Services, server_id and GTID domain layout of every data center depend on it.
+	if oldObj.IsDCDRDistributed() {
+		preconditions.Insert("spec.distributed")
 	}
 	_, err := meta_util.CreateStrategicPatch(oldObj, obj, preconditions.PreconditionFunc()...)
 	if err != nil {
@@ -467,6 +478,9 @@ func (w MariaDBCustomWebhook) ValidateMariaDB(mariadb *dbapi.MariaDB) error {
 		if pp.Spec.ClusterSpreadConstraint == nil {
 			return fmt.Errorf(`'spec.clusterSpreadConstraint' is required in %v for distributed mariadb`, pp.Name)
 		}
+		if err := validateDCDRMariaDB(mariadb, &pp); err != nil {
+			return err
+		}
 	}
 
 	if err := amv.ValidateGitInitRootPath(mariadb.Spec.Init, reservedVolumeMounts); err != nil {
@@ -474,4 +488,29 @@ func (w MariaDBCustomWebhook) ValidateMariaDB(mariadb *dbapi.MariaDB) error {
 	}
 
 	return nil
+}
+
+// validateDCDRMariaDB checks a DC-DR MariaDB against its PlacementPolicy: every Member data center
+// runs its own Galera cluster.
+func validateDCDRMariaDB(db *dbapi.MariaDB, pp *psapi.PlacementPolicy) error {
+	if !db.IsDCDRDistributed() || db.DeletionTimestamp != nil {
+		return nil
+	}
+	// The PlacementPolicy's own structure is validated by its CRD and the petset webhook.
+	if pp.Spec.ClusterSpreadConstraint.FailoverPolicy == nil {
+		return fmt.Errorf("PlacementPolicy %q must set clusterSpreadConstraint.failoverPolicy for DC-DR mariadb", pp.Name)
+	}
+	var placed []dbapi.MySQLDCDRDataCenter
+	for _, r := range pp.Spec.ClusterSpreadConstraint.DistributionRules {
+		if r.Role != "" && r.Role != psapi.DCRoleMember {
+			continue
+		}
+		placed = append(placed, dbapi.MySQLDCDRDataCenter{Name: r.ClusterName, Ordinals: r.ReplicaIndices})
+	}
+	// each data center runs one node per ordinal below spec.replicas.
+	dataCenters, replicas, err := dbapi.MariaDBDCDRNodeCounts(placed, ptr.Deref(db.Spec.Replicas, 0))
+	if err != nil {
+		return fmt.Errorf("PlacementPolicy %q: %w", pp.Name, err)
+	}
+	return db.ValidateDCDR(dataCenters, replicas)
 }
