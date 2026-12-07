@@ -34250,7 +34250,7 @@ func schema_apimachinery_apis_archiver_v1alpha1_LogBackupOptions(ref common.Refe
 					},
 					"retentionSchedule": {
 						SchemaProps: spec.SchemaProps{
-							Description: "RetentionSchedule defines the cron expression when the log retention (pruning) task will run. Cron format, e.g. \"0 0 1 * *\" (monthly on the 1st at 12).",
+							Description: "RetentionSchedule defines the cron expression when the log retention (pruning) task will run. Logs are pruned only when it runs, so they can be kept for up to RetentionPeriod plus one schedule interval. Cron format, e.g. \"0 0 * * *\" (daily at 00:00, the default).",
 							Type:        []string{"string"},
 							Format:      "",
 						},

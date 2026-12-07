@@ -96,8 +96,9 @@ type LogBackupOptions struct {
 	RetentionPeriod string `json:"retentionPeriod,omitempty"`
 
 	// RetentionSchedule defines the cron expression when the log retention (pruning) task will run.
-	// Cron format, e.g. "0 0 1 * *" (monthly on the 1st at 12).
-	// +kubebuilder:default="0 0 1 * *"
+	// Logs are pruned only when it runs, so they can be kept for up to RetentionPeriod plus one schedule interval.
+	// Cron format, e.g. "0 0 * * *" (daily at 00:00, the default).
+	// +kubebuilder:default="0 0 * * *"
 	// +optional
 	RetentionSchedule string `json:"retentionSchedule,omitempty"`
 
