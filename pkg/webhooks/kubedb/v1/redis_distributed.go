@@ -29,10 +29,11 @@ import (
 	"k8s.io/utils/ptr"
 	psapi "kubeops.dev/petset/apis/apps/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
 
-// A distributed Redis runs one self contained Redis per Member data center (see
-// apis/kubedb/v1/redis_distributed_helpers.go). The PlacementPolicy splits the replica
+// A distributed Redis runs one PetSet (per shard in Cluster mode) per Member data center
+// (see apis/kubedb/v1/redis_distributed_helpers.go). The PlacementPolicy splits the replica
 // indices 0..N-1 across the data centers; a data center runs as many pods (per shard in
 // Cluster mode) as it has indices.
 
@@ -210,6 +211,35 @@ func (w RedisCustomWebhook) validateDistributedRedis(redis *dbapi.Redis) error {
 		return err
 	}
 	return validateSameDataCenters(redis, groups, &sentinel, dbapi.RedisDataCenterGroups(spp, ptr.Deref(sentinel.Spec.Replicas, 1)))
+}
+
+// distributedRedisWarnings returns the admission warnings of a valid distributed Redis.
+func (w RedisCustomWebhook) distributedRedisWarnings(redis *dbapi.Redis) admission.Warnings {
+	if !redis.Spec.Distributed || redis.Spec.Mode != dbapi.RedisModeCluster || redis.DeletionTimestamp != nil {
+		return nil
+	}
+	pp, err := getPlacementPolicy(w.DefaultClient, "redis", redis.Spec.PodTemplate.Spec.PodPlacementPolicy)
+	if err != nil {
+		return nil
+	}
+	return singlePodPerShardWarnings(dbapi.RedisDataCenterGroups(pp, redis.TotalReplicas()))
+}
+
+// singlePodPerShardWarnings warns about the data centers of a distributed Cluster mode
+// Redis that run one pod per shard. All data centers form one Redis Cluster whose
+// masters all run in the active data center, and the replicas in the other data
+// centers never fail over on their own. So while such a data center is active, a shard
+// whose master fails stays down until the pod is back. Which data center is active is
+// decided by the operator, so every data center is checked.
+func singlePodPerShardWarnings(groups []dbapi.RedisDCGroup) admission.Warnings {
+	var out admission.Warnings
+	for _, g := range groups {
+		if len(g.Ordinals) < 2 {
+			out = append(out, fmt.Sprintf("data center %s runs one pod per shard: while it is the active data center, a shard whose master fails "+
+				"stays down until the pod restarts, because replicas in other data centers never take over on their own; give it at least 2 replica indices", g.DC))
+		}
+	}
+	return out
 }
 
 // validateActiveDataCenter rejects a pinned active data center that is not a Member

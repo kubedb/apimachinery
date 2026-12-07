@@ -109,7 +109,10 @@ func (w RedisCustomWebhook) ValidateCreate(ctx context.Context, obj runtime.Obje
 	}
 	err = w.ValidateRedis(redis)
 	redisLog.Info("validating", "name", redis.Name)
-	return admission.Warnings{}, err
+	if err != nil {
+		return admission.Warnings{}, err
+	}
+	return w.distributedRedisWarnings(redis), nil
 }
 
 func (w RedisCustomWebhook) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.Object) (warnings admission.Warnings, err error) {
@@ -148,8 +151,10 @@ func (w RedisCustomWebhook) ValidateUpdate(ctx context.Context, oldObj, newObj r
 		return nil, err
 	}
 
-	err = w.ValidateRedis(redis)
-	return nil, err
+	if err := w.ValidateRedis(redis); err != nil {
+		return nil, err
+	}
+	return w.distributedRedisWarnings(redis), nil
 }
 
 func (w RedisCustomWebhook) ValidateDelete(ctx context.Context, obj runtime.Object) (warnings admission.Warnings, err error) {

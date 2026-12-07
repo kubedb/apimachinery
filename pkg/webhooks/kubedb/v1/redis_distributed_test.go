@@ -233,3 +233,17 @@ func TestValidateDistributedImmutable(t *testing.T) {
 	wantErr(t, validateDistributedImmutable("redis", true, true), "")
 	wantErr(t, validateDistributedImmutable("redis", false, true), "can not be changed")
 }
+
+func TestSinglePodPerShardWarnings(t *testing.T) {
+	groups := []dbapi.RedisDCGroup{
+		{DC: "dca", Ordinals: []int32{0, 1}},
+		{DC: "dcb", Ordinals: []int32{2}},
+	}
+	w := singlePodPerShardWarnings(groups)
+	if len(w) != 1 || !strings.Contains(w[0], "data center dcb runs one pod per shard") {
+		t.Fatalf("warnings = %v", w)
+	}
+	if w := singlePodPerShardWarnings(groups[:1]); len(w) != 0 {
+		t.Fatalf("want no warning for two pods per shard, got %v", w)
+	}
+}

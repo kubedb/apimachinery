@@ -27,10 +27,13 @@ import (
 	psapi "kubeops.dev/petset/apis/apps/v1"
 )
 
-// A distributed Redis runs one self contained Redis per data center (DC): one PetSet
-// (per shard in Cluster mode) and one Sentinel group per DC, all generated from the
-// single Redis object on the hub. Exactly one DC is active (writable); every other DC
-// replicates from it.
+// A distributed Redis runs one PetSet (per shard in Cluster mode) per data center (DC),
+// and in Sentinel mode one Sentinel group per DC, all generated from the single Redis
+// object on the hub. Exactly one DC is active (writable); every other DC replicates
+// from it. In Standalone and Sentinel mode each DC is a self contained Redis whose
+// leader replicates from the active master. In Cluster mode all DCs form one Redis
+// Cluster: the active DC holds the master of every shard, and every other DC holds
+// replicas of every shard.
 //
 // The operator builds each DC's PetSet from a "data center view" of the Redis: a deep
 // copy that carries RedisDataCenterAnnotation, the DC's own replica count and its own
