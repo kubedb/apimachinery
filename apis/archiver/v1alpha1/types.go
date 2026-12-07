@@ -88,8 +88,10 @@ type LogBackupOptions struct {
 	// RetentionPeriod is the retention policy to be used for Logs (i.e. '60d') means how long logs will be retained before being pruned.
 	// The retention policy is expressed in the form of `XXu` where `XX` is a positive integer and `u` is in `[dwm]` - days, weeks, months, years.
 	// time.RFC3339 We need to parse the time to RFC3339 format
+	// When it is not set, the operator derives it from the archiver's RetentionPolicy: its maxRetentionPeriod
+	// plus one full backup interval, rounded up to whole days. If that is not possible (for example, the
+	// RetentionPolicy keeps Snapshots only by count), DefaultLogRetentionPeriod ("1y") is used.
 	// +kubebuilder:validation:Pattern=^[1-9][0-9]*[dwmy]$
-	// +kubebuilder:default="1y"
 	// +optional
 	RetentionPeriod string `json:"retentionPeriod,omitempty"`
 
@@ -133,7 +135,16 @@ type LogBackupOptions struct {
 	PushInterval *metav1.Duration `json:"pushInterval,omitempty"`
 }
 
+// DefaultLogRetentionPeriod is the log retention period used when LogBackupOptions.RetentionPeriod is not set
+// and the operator could not derive one from the archiver's RetentionPolicy.
+const DefaultLogRetentionPeriod = "1y"
+
+// ParseCutoffTimeFromPeriod returns the time before which logs are pruned for the given period.
+// An empty period means DefaultLogRetentionPeriod.
 func ParseCutoffTimeFromPeriod(period string, now time.Time) (time.Time, error) {
+	if period == "" {
+		period = DefaultLogRetentionPeriod
+	}
 	regexPolicy := regexp.MustCompile(`^([1-9][0-9]*)([dwmy])$`)
 	unitFunc := map[string]func(int) time.Time{
 		"d": func(v int) time.Time { return now.AddDate(0, 0, -v) },
