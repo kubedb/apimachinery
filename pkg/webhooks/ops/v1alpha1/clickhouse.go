@@ -68,6 +68,13 @@ func (w *ClickHouseOpsRequestCustomWebhook) ValidateCreate(ctx context.Context, 
 		return nil, fmt.Errorf("expected an ClickHouseOpsRequest object but got %T", obj)
 	}
 	clickhouseLog.Info("validate create", "name", ops.Name)
+	// A DC-DR ClickHouse runs only the ops types with a DC-DR implementation; the ops-manager refuses
+	// the rest too, before pausing anything.
+	if db, err := w.hasDatabaseRef(ops); err == nil {
+		if why := opsapi.ClickHouseDCDROpsRefusal(db, ops); why != "" {
+			return nil, field.Forbidden(field.NewPath("spec").Child("type"), why)
+		}
+	}
 	return nil, w.validateCreateOrUpdate(ops)
 }
 

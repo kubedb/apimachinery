@@ -24598,6 +24598,19 @@
         }
       ]
     },
+    "dev.kubedb.apimachinery.apis.catalog.v1alpha1.ElasticsearchVersionCoordinator": {
+      "description": "ElasticsearchVersionCoordinator is the Elasticsearch DC-DR coordinator image.",
+      "type": "object",
+      "required": [
+        "image"
+      ],
+      "properties": {
+        "image": {
+          "type": "string",
+          "default": ""
+        }
+      }
+    },
     "dev.kubedb.apimachinery.apis.catalog.v1alpha1.ElasticsearchVersionDashboardInitContainer": {
       "description": "ElasticsearchVersionDashboardInitContainer is the ElasticsearchDashboard Container initializer",
       "type": "object",
@@ -24717,6 +24730,11 @@
           "description": "Authentication plugin used by Elasticsearch cluster",
           "type": "string",
           "default": ""
+        },
+        "coordinator": {
+          "description": "Coordinator is the DC-DR coordinator image (es-coordinator).",
+          "default": {},
+          "$ref": "#/definitions/dev.kubedb.apimachinery.apis.catalog.v1alpha1.ElasticsearchVersionCoordinator"
         },
         "dashboard": {
           "description": "Dashboard Image",
@@ -25301,6 +25319,14 @@
             "default": ""
           }
         },
+        "innoDBCluster": {
+          "description": "List of all accepted versions for upgrade request of an InnoDBCluster. If both allowlist and denylist innoDBCluster are empty, groupReplication is used.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "default": ""
+          }
+        },
         "standalone": {
           "description": "List of all accepted versions for upgrade request of a Standalone server. empty indicates all accepted",
           "type": "array",
@@ -25342,6 +25368,14 @@
       "properties": {
         "groupReplication": {
           "description": "List of all rejected versions for upgrade request of a GroupReplication cluster",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "innoDBCluster": {
+          "description": "List of all rejected versions for upgrade request of an InnoDBCluster. If both allowlist and denylist innoDBCluster are empty, groupReplication is used.",
           "type": "array",
           "items": {
             "type": "string",
@@ -25833,6 +25867,15 @@
       "properties": {
         "baseOS": {
           "type": "string"
+        },
+        "extensions": {
+          "description": "Extensions lists the non-core extensions this image bundles, by the name PostgreSQL reports in pg_available_extensions (for example postgis, pg_cron, pgaudit, vector, timescaledb). An UpdateVersion ops request is rejected when the target PostgresVersion does not list every extension listed here, so a database never moves onto an image that lacks an extension it may depend on. Contrib modules that ship with PostgreSQL itself are not listed. An empty list means no bundled extensions are declared and no check is made.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "default": ""
+          },
+          "x-kubernetes-list-type": "set"
         },
         "image": {
           "type": "string",
@@ -31554,10 +31597,39 @@
         }
       }
     },
+    "dev.kubedb.apimachinery.apis.ops.v1alpha1.ElasticsearchHorizontalScalingDC": {
+      "description": "ElasticsearchHorizontalScalingDC is a per data center node-count target for scaling a distributed DC-DR Elasticsearch.",
+      "type": "object",
+      "required": [
+        "clusterName",
+        "replicas"
+      ],
+      "properties": {
+        "clusterName": {
+          "description": "ClusterName is the data center, named by its OCM managed cluster, matching a Member distributionRule in the Elasticsearch PlacementPolicy.",
+          "type": "string",
+          "default": ""
+        },
+        "replicas": {
+          "description": "Replicas is the desired local node count for this data center.",
+          "type": "integer",
+          "format": "int32",
+          "default": 0
+        }
+      }
+    },
     "dev.kubedb.apimachinery.apis.ops.v1alpha1.ElasticsearchHorizontalScalingSpec": {
       "description": "ElasticsearchHorizontalScalingSpec contains the horizontal scaling information of an Elasticsearch cluster",
       "type": "object",
       "properties": {
+        "dataCenters": {
+          "description": "DataCenters scales individual data centers of a distributed DC-DR Elasticsearch.",
+          "type": "array",
+          "items": {
+            "default": {},
+            "$ref": "#/definitions/dev.kubedb.apimachinery.apis.ops.v1alpha1.ElasticsearchHorizontalScalingDC"
+          }
+        },
         "node": {
           "description": "Number of combined (i.e. master, data, ingest) node",
           "type": "integer",
@@ -32550,9 +32622,38 @@
         }
       }
     },
+    "dev.kubedb.apimachinery.apis.ops.v1alpha1.MySQLHorizontalScalingDC": {
+      "description": "MySQLHorizontalScalingDC is the member count of one data center of a DC-DR MySQL.",
+      "type": "object",
+      "required": [
+        "clusterName",
+        "replicas"
+      ],
+      "properties": {
+        "clusterName": {
+          "description": "ClusterName is the data center, a Member distributionRule of the PlacementPolicy.",
+          "type": "string",
+          "default": ""
+        },
+        "replicas": {
+          "description": "Replicas is the member count of this data center.",
+          "type": "integer",
+          "format": "int32",
+          "default": 0
+        }
+      }
+    },
     "dev.kubedb.apimachinery.apis.ops.v1alpha1.MySQLHorizontalScalingSpec": {
       "type": "object",
       "properties": {
+        "dataCenters": {
+          "description": "DataCenters sets the member count of individual data centers of a DC-DR MySQL.",
+          "type": "array",
+          "items": {
+            "default": {},
+            "$ref": "#/definitions/dev.kubedb.apimachinery.apis.ops.v1alpha1.MySQLHorizontalScalingDC"
+          }
+        },
         "member": {
           "description": "Number of nodes/members of the group",
           "type": "integer",
