@@ -186,7 +186,7 @@ func (w *OracleCustomWebhook) ValidateCreateOrUpdate(db *olddbapi.Oracle) field.
 		if ptr.Deref(db.Spec.Replicas, 0) <= 1 {
 			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("replicas"),
 				db.Name,
-				"number of replicas can not be nil and can not be less than or equal to 2"))
+				"number of replicas for DataGuard mode must be at least 2"))
 		}
 	}
 
