@@ -34247,14 +34247,14 @@ func schema_apimachinery_apis_archiver_v1alpha1_LogBackupOptions(ref common.Refe
 					},
 					"retentionPeriod": {
 						SchemaProps: spec.SchemaProps{
-							Description: "RetentionPeriod is the retention policy to be used for Logs (i.e. '60d') means how long logs will be retained before being pruned. The retention policy is expressed in the form of `XXu` where `XX` is a positive integer and `u` is in `[dwm]` - days, weeks, months, years. time.RFC3339 We need to parse the time to RFC3339 format",
+							Description: "RetentionPeriod is the retention policy to be used for Logs (i.e. '60d') means how long logs will be retained before being pruned. The retention policy is expressed in the form of `XXu` where `XX` is a positive integer and `u` is in `[dwm]` - days, weeks, months, years. time.RFC3339 We need to parse the time to RFC3339 format When it is not set, the operator derives it from the archiver's RetentionPolicy: its maxRetentionPeriod plus one full backup interval, rounded up to whole days. If that is not possible (for example, the RetentionPolicy keeps Snapshots only by count), DefaultLogRetentionPeriod (\"1y\") is used.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"retentionSchedule": {
 						SchemaProps: spec.SchemaProps{
-							Description: "RetentionSchedule defines the cron expression when the log retention (pruning) task will run. Cron format, e.g. \"0 0 1 * *\" (monthly on the 1st at 12).",
+							Description: "RetentionSchedule defines the cron expression when the log retention (pruning) task will run. Logs are pruned only when it runs, so they can be kept for up to RetentionPeriod plus one schedule interval. Cron format, e.g. \"0 0 * * *\" (daily at 00:00, the default).",
 							Type:        []string{"string"},
 							Format:      "",
 						},
