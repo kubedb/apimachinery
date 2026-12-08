@@ -128,22 +128,22 @@ func validateDistributedRedisPlacement(redis *dbapi.Redis, pp *psapi.PlacementPo
 // validateDistributedSentinelPlacement checks the per data center layout of a
 // distributed RedisSentinel: every data center elects its own master, so each needs an
 // odd number of sentinels to reach a majority on its own.
-func validateDistributedSentinelPlacement(sentinel *dbapi.RedisSentinel, pp *psapi.PlacementPolicy) ([]dbapi.RedisDCGroup, error) {
+func validateDistributedSentinelPlacement(sentinel *dbapi.RedisSentinel, pp *psapi.PlacementPolicy) error {
 	groups, err := validateDistributedPlacementPolicy(pp, "redis sentinel", ptr.Deref(sentinel.Spec.Replicas, 1))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, g := range groups {
 		if len(g.Ordinals)%2 == 0 {
-			return nil, fmt.Errorf("distributed redis sentinel %s/%s needs an odd number of sentinels in every data center, but PlacementPolicy %s gives data center %s %d",
+			return fmt.Errorf("distributed redis sentinel %s/%s needs an odd number of sentinels in every data center, but PlacementPolicy %s gives data center %s %d",
 				sentinel.Namespace, sentinel.Name, pp.Name, g.DC, len(g.Ordinals))
 		}
 		name := fmt.Sprintf("%s-%d", sentinel.PetSetNameForDC(g.DC), len(g.Ordinals)-1)
 		if errs := validation.IsDNS1123Label(name); len(errs) > 0 {
-			return nil, fmt.Errorf("pod name %q of distributed redis sentinel %s/%s is not a valid DNS label: %v", name, sentinel.Namespace, sentinel.Name, errs)
+			return fmt.Errorf("pod name %q of distributed redis sentinel %s/%s is not a valid DNS label: %v", name, sentinel.Namespace, sentinel.Name, errs)
 		}
 	}
-	return groups, nil
+	return nil
 }
 
 func dataCenterNames(groups []dbapi.RedisDCGroup) []string {
@@ -297,8 +297,7 @@ func (w RedisSentinelCustomWebhook) validateDistributedSentinel(sentinel *dbapi.
 	if err != nil {
 		return err
 	}
-	_, err = validateDistributedSentinelPlacement(sentinel, pp)
-	return err
+	return validateDistributedSentinelPlacement(sentinel, pp)
 }
 
 // validateDistributedImmutable rejects turning distributed mode on or off: a single

@@ -205,12 +205,12 @@ func TestValidateDistributedSentinelPlacement(t *testing.T) {
 		Spec:       dbapi.RedisSentinelSpec{Distributed: true, Replicas: ptr.To(int32(5))},
 	}
 	pp := redisTestPlacementPolicy(&psapi.ClusterSpreadConstraint{Slice: testSlice, DistributionRules: twoDCRules([]int32{0, 1, 2}, []int32{3, 4})})
-	_, err := validateDistributedSentinelPlacement(sen, pp)
+	err := validateDistributedSentinelPlacement(sen, pp)
 	wantErr(t, err, "odd number of sentinels")
 
 	sen.Spec.Replicas = ptr.To(int32(6))
 	pp = redisTestPlacementPolicy(&psapi.ClusterSpreadConstraint{Slice: testSlice, DistributionRules: twoDCRules([]int32{0, 1, 2}, []int32{3, 4, 5})})
-	_, err = validateDistributedSentinelPlacement(sen, pp)
+	err = validateDistributedSentinelPlacement(sen, pp)
 	wantErr(t, err, "")
 }
 
