@@ -115,7 +115,8 @@ func RedisDataCenterGroups(pp *psapi.PlacementPolicy, replicas int32) []RedisDCG
 
 // TotalReplicas is the replica count the PlacementPolicy splits across data centers:
 // spec.cluster.replicas in Cluster mode (pods per shard, summed over the data centers),
-// 1 per data center for Standalone, and spec.replicas otherwise.
+// and spec.replicas otherwise. A distributed Standalone Redis runs one pod per data
+// center, so its spec.replicas is the number of data centers.
 func (r Redis) TotalReplicas() int32 {
 	if r.Spec.Mode == RedisModeCluster && r.Spec.Cluster != nil && r.Spec.Cluster.Replicas != nil {
 		return *r.Spec.Cluster.Replicas

@@ -22,6 +22,7 @@ import (
 
 	dbapi "kubedb.dev/apimachinery/apis/kubedb/v1"
 
+	core "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 	psapi "kubeops.dev/petset/apis/apps/v1"
@@ -92,6 +93,27 @@ func TestValidateDistributedPlacementPolicy(t *testing.T) {
 			csc:      &psapi.ClusterSpreadConstraint{Slice: testSlice, DistributionRules: twoDCRules([]int32{0, 1}, []int32{1})},
 			replicas: 2,
 			wantErr:  "both dca and dcb",
+		},
+		{
+			name: "cluster in two rules",
+			csc: &psapi.ClusterSpreadConstraint{Slice: testSlice, DistributionRules: []psapi.DistributionRule{
+				{ClusterName: "dca", ReplicaIndices: []int32{0, 1}},
+				{ClusterName: "dca", ReplicaIndices: []int32{2, 3}},
+			}},
+			replicas: 4,
+			wantErr:  "lists cluster dca in more than one distribution rule",
+		},
+		{
+			name:     "index twice in one data center",
+			csc:      &psapi.ClusterSpreadConstraint{Slice: testSlice, DistributionRules: twoDCRules([]int32{0, 1, 1}, []int32{2, 3})},
+			replicas: 4,
+			wantErr:  "lists replica index 1 twice for data center dca",
+		},
+		{
+			name:     "negative index",
+			csc:      &psapi.ClusterSpreadConstraint{Slice: testSlice, DistributionRules: twoDCRules([]int32{-1, 0}, []int32{1})},
+			replicas: 2,
+			wantErr:  "negative replica index -1",
 		},
 		{
 			name: "one Member data center is not distributed",
@@ -245,5 +267,143 @@ func TestSinglePodPerShardWarnings(t *testing.T) {
 	}
 	if w := singlePodPerShardWarnings(groups[:1]); len(w) != 0 {
 		t.Fatalf("want no warning for two pods per shard, got %v", w)
+	}
+}
+
+func TestValidateDistributedHalt(t *testing.T) {
+	wantErr(t, validateDistributedHalt("redis", false, dbapi.DeletionPolicyWipeOut), "")
+	wantErr(t, validateDistributedHalt("redis", true, dbapi.DeletionPolicyWipeOut), "'spec.halted' is not supported")
+	wantErr(t, validateDistributedHalt("redis", false, dbapi.DeletionPolicyHalt), "deletionPolicy: Halt")
+}
+
+func TestValidateDistributedRedisUpdate(t *testing.T) {
+	withPP := func(rd *dbapi.Redis, name string) *dbapi.Redis {
+		rd.Spec.PodTemplate.Spec.PodPlacementPolicy = &core.LocalObjectReference{Name: name}
+		return rd
+	}
+	tests := []struct {
+		name     string
+		old, new *dbapi.Redis
+		wantErr  string
+	}{
+		{
+			name: "no change",
+			old:  withPP(testRedis(dbapi.RedisModeSentinel, 6), "pp"),
+			new:  withPP(testRedis(dbapi.RedisModeSentinel, 6), "pp"),
+		},
+		{
+			name: "distributed turned off",
+			old:  testRedis(dbapi.RedisModeSentinel, 6),
+			new: func() *dbapi.Redis {
+				rd := testRedis(dbapi.RedisModeSentinel, 6)
+				rd.Spec.Distributed = false
+				return rd
+			}(),
+			wantErr: "'spec.distributed' of a redis can not be changed",
+		},
+		{
+			name:    "placement policy changed",
+			old:     withPP(testRedis(dbapi.RedisModeSentinel, 6), "pp"),
+			new:     withPP(testRedis(dbapi.RedisModeSentinel, 6), "pp2"),
+			wantErr: "podPlacementPolicy' of a distributed redis can not be changed",
+		},
+		{
+			name:    "replicas changed",
+			old:     testRedis(dbapi.RedisModeSentinel, 6),
+			new:     testRedis(dbapi.RedisModeSentinel, 8),
+			wantErr: "'spec.replicas' of a distributed redis",
+		},
+		{
+			name:    "cluster replicas changed",
+			old:     testRedis(dbapi.RedisModeCluster, 4),
+			new:     testRedis(dbapi.RedisModeCluster, 6),
+			wantErr: "'spec.cluster.replicas'",
+		},
+		{
+			name: "cluster shards changed",
+			old:  testRedis(dbapi.RedisModeCluster, 4),
+			new: func() *dbapi.Redis {
+				rd := testRedis(dbapi.RedisModeCluster, 4)
+				rd.Spec.Cluster.Shards = ptr.To(int32(4))
+				return rd
+			}(),
+			wantErr: "'spec.cluster.shards'",
+		},
+		{
+			name: "active data center pinned for the first time",
+			old:  testRedis(dbapi.RedisModeSentinel, 6),
+			new: func() *dbapi.Redis {
+				rd := testRedis(dbapi.RedisModeSentinel, 6)
+				rd.Annotations = map[string]string{dbapi.RedisActiveDCAnnotation: "dca"}
+				return rd
+			}(),
+		},
+		{
+			name: "active data center changed",
+			old: func() *dbapi.Redis {
+				rd := testRedis(dbapi.RedisModeSentinel, 6)
+				rd.Annotations = map[string]string{dbapi.RedisActiveDCAnnotation: "dca"}
+				return rd
+			}(),
+			new: func() *dbapi.Redis {
+				rd := testRedis(dbapi.RedisModeSentinel, 6)
+				rd.Annotations = map[string]string{dbapi.RedisActiveDCAnnotation: "dcb"}
+				return rd
+			}(),
+			wantErr: "can not be changed or removed once set",
+		},
+		{
+			name: "active data center removed",
+			old: func() *dbapi.Redis {
+				rd := testRedis(dbapi.RedisModeSentinel, 6)
+				rd.Annotations = map[string]string{dbapi.RedisActiveDCAnnotation: "dca"}
+				return rd
+			}(),
+			new:     testRedis(dbapi.RedisModeSentinel, 6),
+			wantErr: "can not be changed or removed once set",
+		},
+		{
+			name: "not distributed: replicas may change",
+			old: func() *dbapi.Redis {
+				rd := testRedis(dbapi.RedisModeSentinel, 3)
+				rd.Spec.Distributed = false
+				return rd
+			}(),
+			new: func() *dbapi.Redis {
+				rd := testRedis(dbapi.RedisModeSentinel, 5)
+				rd.Spec.Distributed = false
+				return rd
+			}(),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wantErr(t, validateDistributedRedisUpdate(tt.old, tt.new), tt.wantErr)
+		})
+	}
+}
+
+func TestValidateDistributedSentinelUpdate(t *testing.T) {
+	sen := func(replicas int32, pp string) *dbapi.RedisSentinel {
+		s := &dbapi.RedisSentinel{
+			ObjectMeta: metav1.ObjectMeta{Name: "sen", Namespace: "demo"},
+			Spec:       dbapi.RedisSentinelSpec{Distributed: true, Replicas: ptr.To(replicas)},
+		}
+		s.Spec.PodTemplate.Spec.PodPlacementPolicy = &core.LocalObjectReference{Name: pp}
+		return s
+	}
+	wantErr(t, validateDistributedSentinelUpdate(sen(6, "pp"), sen(6, "pp")), "")
+	wantErr(t, validateDistributedSentinelUpdate(sen(6, "pp"), sen(6, "pp2")), "podPlacementPolicy' of a distributed redis sentinel")
+	wantErr(t, validateDistributedSentinelUpdate(sen(6, "pp"), sen(8, "pp")), "'spec.replicas' of a distributed redis sentinel")
+}
+
+func TestUnusedReplicaIndexWarnings(t *testing.T) {
+	pp := redisTestPlacementPolicy(&psapi.ClusterSpreadConstraint{Slice: testSlice, DistributionRules: twoDCRules([]int32{0, 1}, []int32{2, 3})})
+	if w := unusedReplicaIndexWarnings(pp, 4); len(w) != 0 {
+		t.Fatalf("want no warning, got %v", w)
+	}
+	w := unusedReplicaIndexWarnings(pp, 3)
+	if len(w) != 1 || !strings.Contains(w[0], "data center dcb the replica indices [3]") {
+		t.Fatalf("warnings = %v", w)
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 
 	dbapi "kubedb.dev/apimachinery/apis/kubedb/v1"
 
@@ -67,6 +68,7 @@ func validateDistributedPlacementPolicy(pp *psapi.PlacementPolicy, kind string, 
 		return nil, fmt.Errorf("PlacementPolicy %s sets 'spec.clusterSpreadConstraint.failoverPolicy' (automatic DC failover), which distributed %s does not support yet", pp.Name, kind)
 	}
 	owner := map[int32]string{}
+	clusters := map[string]bool{}
 	for _, rule := range csc.DistributionRules {
 		if rule.ClusterName == "" {
 			return nil, fmt.Errorf("PlacementPolicy %s has a distribution rule without clusterName", pp.Name)
@@ -74,11 +76,23 @@ func validateDistributedPlacementPolicy(pp *psapi.PlacementPolicy, kind string, 
 		if errs := validation.IsDNS1123Label(rule.ClusterName); len(errs) > 0 {
 			return nil, fmt.Errorf("PlacementPolicy %s: clusterName %q is used in object names and must be a DNS label: %v", pp.Name, rule.ClusterName, errs)
 		}
+		// Each data center is one PetSet named after its cluster, so a cluster listed in
+		// two rules would count as two data centers that are really the same one.
+		if clusters[rule.ClusterName] {
+			return nil, fmt.Errorf("PlacementPolicy %s lists cluster %s in more than one distribution rule", pp.Name, rule.ClusterName)
+		}
+		clusters[rule.ClusterName] = true
 		if rule.Role == psapi.DCRoleArbiter && len(rule.ReplicaIndices) > 0 {
 			return nil, fmt.Errorf("PlacementPolicy %s: Arbiter data center %s must not have replicaIndices", pp.Name, rule.ClusterName)
 		}
 		for _, idx := range rule.ReplicaIndices {
-			if prev, ok := owner[idx]; ok && prev != rule.ClusterName {
+			if idx < 0 {
+				return nil, fmt.Errorf("PlacementPolicy %s gives data center %s the negative replica index %d", pp.Name, rule.ClusterName, idx)
+			}
+			if prev, ok := owner[idx]; ok {
+				if prev == rule.ClusterName {
+					return nil, fmt.Errorf("PlacementPolicy %s lists replica index %d twice for data center %s", pp.Name, idx, rule.ClusterName)
+				}
 				return nil, fmt.Errorf("PlacementPolicy %s assigns replica index %d to both %s and %s", pp.Name, idx, prev, rule.ClusterName)
 			}
 			owner[idx] = rule.ClusterName
@@ -107,7 +121,7 @@ func validateDistributedRedisPlacement(redis *dbapi.Redis, pp *psapi.PlacementPo
 	for _, g := range groups {
 		pods := int32(len(g.Ordinals))
 		if redis.Spec.Mode == dbapi.RedisModeStandalone && pods != 1 {
-			return nil, fmt.Errorf("distributed standalone redis runs one pod per data center, but PlacementPolicy %s gives data center %s %d replica indices", pp.Name, g.DC, pods)
+			return nil, fmt.Errorf("distributed standalone redis runs one pod per data center (spec.replicas is the number of data centers), but PlacementPolicy %s gives data center %s %d replica indices", pp.Name, g.DC, pods)
 		}
 		// The longest pod name of the data center must fit in a DNS label, the pod's
 		// hostname. Cluster mode pods are <db>-<dc>-shard<N>-<i>.
@@ -163,6 +177,9 @@ func (w RedisCustomWebhook) validateDistributedRedis(redis *dbapi.Redis) error {
 	if !redis.Spec.Distributed {
 		return w.validateNonDistributedRedisSentinel(redis)
 	}
+	if err := validateDistributedHalt("redis", redis.Spec.Halted, redis.Spec.DeletionPolicy); err != nil {
+		return err
+	}
 	if redis.Spec.Mode == dbapi.RedisModeCluster {
 		if redis.Spec.Cluster == nil {
 			return fmt.Errorf("'spec.cluster' is required for distributed redis in Cluster mode")
@@ -215,14 +232,41 @@ func (w RedisCustomWebhook) validateDistributedRedis(redis *dbapi.Redis) error {
 
 // distributedRedisWarnings returns the admission warnings of a valid distributed Redis.
 func (w RedisCustomWebhook) distributedRedisWarnings(redis *dbapi.Redis) admission.Warnings {
-	if !redis.Spec.Distributed || redis.Spec.Mode != dbapi.RedisModeCluster || redis.DeletionTimestamp != nil {
+	if !redis.Spec.Distributed || redis.DeletionTimestamp != nil {
 		return nil
 	}
 	pp, err := getPlacementPolicy(w.DefaultClient, "redis", redis.Spec.PodTemplate.Spec.PodPlacementPolicy)
 	if err != nil {
 		return nil
 	}
-	return singlePodPerShardWarnings(dbapi.RedisDataCenterGroups(pp, redis.TotalReplicas()))
+	out := unusedReplicaIndexWarnings(pp, redis.TotalReplicas())
+	if redis.Spec.Mode == dbapi.RedisModeCluster {
+		out = append(out, singlePodPerShardWarnings(dbapi.RedisDataCenterGroups(pp, redis.TotalReplicas()))...)
+	}
+	return out
+}
+
+// unusedReplicaIndexWarnings warns about the replica indices of a PlacementPolicy that are
+// not below replicas. They place no pod, and a data center that has only such indices
+// runs nothing.
+func unusedReplicaIndexWarnings(pp *psapi.PlacementPolicy, replicas int32) admission.Warnings {
+	if pp.Spec.ClusterSpreadConstraint == nil {
+		return nil
+	}
+	var out admission.Warnings
+	for _, rule := range pp.Spec.ClusterSpreadConstraint.DistributionRules {
+		var unused []int32
+		for _, idx := range rule.ReplicaIndices {
+			if idx >= replicas {
+				unused = append(unused, idx)
+			}
+		}
+		if len(unused) > 0 {
+			out = append(out, fmt.Sprintf("PlacementPolicy %s gives data center %s the replica indices %v, which are not below the %d replicas and place no pod",
+				pp.Name, rule.ClusterName, unused, replicas))
+		}
+	}
+	return out
 }
 
 // singlePodPerShardWarnings warns about the data centers of a distributed Cluster mode
@@ -293,11 +337,26 @@ func (w RedisSentinelCustomWebhook) validateDistributedSentinel(sentinel *dbapi.
 	if !sentinel.Spec.Distributed || sentinel.DeletionTimestamp != nil {
 		return nil
 	}
+	if err := validateDistributedHalt("redis sentinel", sentinel.Spec.Halted, sentinel.Spec.DeletionPolicy); err != nil {
+		return err
+	}
 	pp, err := getPlacementPolicy(w.DefaultClient, "redis sentinel", sentinel.Spec.PodTemplate.Spec.PodPlacementPolicy)
 	if err != nil {
 		return err
 	}
 	return validateDistributedSentinelPlacement(sentinel, pp)
+}
+
+// validateDistributedHalt rejects halting a distributed database: the operator does not
+// keep the per data center objects of a halted one yet.
+func validateDistributedHalt(kind string, halted bool, policy dbapi.DeletionPolicy) error {
+	if halted {
+		return fmt.Errorf("'spec.halted' is not supported for a distributed %s yet", kind)
+	}
+	if policy == dbapi.DeletionPolicyHalt {
+		return fmt.Errorf("'spec.deletionPolicy: %s' is not supported for a distributed %s yet", dbapi.DeletionPolicyHalt, kind)
+	}
+	return nil
 }
 
 // validateDistributedImmutable rejects turning distributed mode on or off: a single
@@ -308,4 +367,86 @@ func validateDistributedImmutable(kind string, oldDistributed, newDistributed bo
 		return fmt.Errorf("'spec.distributed' of a %s can not be changed", kind)
 	}
 	return nil
+}
+
+// distributedField is a field of a distributed database that can not be changed in place.
+type distributedField struct {
+	path     string
+	old, new string
+}
+
+// validateDistributedFieldsUnchanged rejects a change to a field that would move or
+// resize the data centers of a distributed database: the operator does not move pods
+// or data between data centers yet.
+func validateDistributedFieldsUnchanged(kind string, fields ...distributedField) error {
+	for _, f := range fields {
+		if f.old != f.new {
+			return fmt.Errorf("'%s' of a distributed %s can not be changed yet (%q to %q): it would move or resize its data centers", f.path, kind, f.old, f.new)
+		}
+	}
+	return nil
+}
+
+func placementPolicyName(ref *core.LocalObjectReference) string {
+	if ref == nil {
+		return ""
+	}
+	return ref.Name
+}
+
+func int32Text(p *int32) string {
+	if p == nil {
+		return ""
+	}
+	return strconv.Itoa(int(*p))
+}
+
+// validateDistributedRedisUpdate rejects the changes a distributed Redis can not apply in
+// place yet.
+func validateDistributedRedisUpdate(oldRedis, redis *dbapi.Redis) error {
+	if err := validateDistributedImmutable("redis", oldRedis.Spec.Distributed, redis.Spec.Distributed); err != nil {
+		return err
+	}
+	if !redis.Spec.Distributed {
+		return nil
+	}
+	// The operator pins the active data center once. Changing or removing the pin would
+	// move the master without promoting the new data center first.
+	if old := oldRedis.ActiveDataCenter(); old != "" && redis.ActiveDataCenter() != old {
+		return fmt.Errorf("annotation %s of distributed redis %s/%s can not be changed or removed once set (it is %s): moving the active data center is not supported yet",
+			dbapi.RedisActiveDCAnnotation, redis.Namespace, redis.Name, old)
+	}
+	fields := []distributedField{
+		{"spec.mode", string(oldRedis.Spec.Mode), string(redis.Spec.Mode)},
+		{"spec.podTemplate.spec.podPlacementPolicy", placementPolicyName(oldRedis.Spec.PodTemplate.Spec.PodPlacementPolicy), placementPolicyName(redis.Spec.PodTemplate.Spec.PodPlacementPolicy)},
+	}
+	if redis.Spec.Mode == dbapi.RedisModeCluster {
+		var oldShards, oldReplicas, shards, replicas *int32
+		if oldRedis.Spec.Cluster != nil {
+			oldShards, oldReplicas = oldRedis.Spec.Cluster.Shards, oldRedis.Spec.Cluster.Replicas
+		}
+		if redis.Spec.Cluster != nil {
+			shards, replicas = redis.Spec.Cluster.Shards, redis.Spec.Cluster.Replicas
+		}
+		fields = append(fields,
+			distributedField{"spec.cluster.shards", int32Text(oldShards), int32Text(shards)},
+			distributedField{"spec.cluster.replicas", int32Text(oldReplicas), int32Text(replicas)})
+	} else {
+		fields = append(fields, distributedField{"spec.replicas", int32Text(oldRedis.Spec.Replicas), int32Text(redis.Spec.Replicas)})
+	}
+	return validateDistributedFieldsUnchanged("redis", fields...)
+}
+
+// validateDistributedSentinelUpdate rejects the changes a distributed RedisSentinel can
+// not apply in place yet.
+func validateDistributedSentinelUpdate(oldSentinel, sentinel *dbapi.RedisSentinel) error {
+	if err := validateDistributedImmutable("redis sentinel", oldSentinel.Spec.Distributed, sentinel.Spec.Distributed); err != nil {
+		return err
+	}
+	if !sentinel.Spec.Distributed {
+		return nil
+	}
+	return validateDistributedFieldsUnchanged("redis sentinel",
+		distributedField{"spec.podTemplate.spec.podPlacementPolicy", placementPolicyName(oldSentinel.Spec.PodTemplate.Spec.PodPlacementPolicy), placementPolicyName(sentinel.Spec.PodTemplate.Spec.PodPlacementPolicy)},
+		distributedField{"spec.replicas", int32Text(oldSentinel.Spec.Replicas), int32Text(sentinel.Spec.Replicas)})
 }
