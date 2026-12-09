@@ -109,7 +109,10 @@ func (w RedisCustomWebhook) ValidateCreate(ctx context.Context, obj runtime.Obje
 	}
 	err = w.ValidateRedis(redis)
 	redisLog.Info("validating", "name", redis.Name)
-	return admission.Warnings{}, err
+	if err != nil {
+		return admission.Warnings{}, err
+	}
+	return w.distributedRedisWarnings(redis), nil
 }
 
 func (w RedisCustomWebhook) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.Object) (warnings admission.Warnings, err error) {
@@ -144,9 +147,14 @@ func (w RedisCustomWebhook) ValidateUpdate(ctx context.Context, oldObj, newObj r
 	if err := validateRedisUpdate(redis, oldRedis); err != nil {
 		return nil, fmt.Errorf("%v", err)
 	}
+	if err := validateDistributedRedisUpdate(oldRedis, redis); err != nil {
+		return nil, err
+	}
 
-	err = w.ValidateRedis(redis)
-	return nil, err
+	if err := w.ValidateRedis(redis); err != nil {
+		return nil, err
+	}
+	return w.distributedRedisWarnings(redis), nil
 }
 
 func (w RedisCustomWebhook) ValidateDelete(ctx context.Context, obj runtime.Object) (warnings admission.Warnings, err error) {
@@ -277,8 +285,14 @@ func (w RedisCustomWebhook) ValidateRedis(redis *dbapi.Redis) error {
 			redis.Spec.Mode, dbapi.RedisModeStandalone, dbapi.RedisModeCluster, dbapi.RedisModeSentinel)
 	}
 
-	if redis.Spec.Mode == dbapi.RedisModeStandalone && ptr.Deref(redis.Spec.Replicas, 0) != 1 {
+	// A distributed standalone Redis runs one pod per data center; its replica count is
+	// checked against the PlacementPolicy in validateDistributedRedis.
+	if redis.Spec.Mode == dbapi.RedisModeStandalone && !redis.Spec.Distributed && ptr.Deref(redis.Spec.Replicas, 0) != 1 {
 		return fmt.Errorf(`spec.replicas "%d" invalid for standalone mode. Value must be one`, ptr.Deref(redis.Spec.Replicas, 0))
+	}
+
+	if redis.Spec.Mode == dbapi.RedisModeCluster && redis.Spec.Cluster == nil {
+		return fmt.Errorf("'spec.cluster' is required for redis in Cluster mode")
 	}
 
 	if redis.Spec.Mode == dbapi.RedisModeCluster && ptr.Deref(redis.Spec.Cluster.Shards, 0) < 3 {
@@ -390,7 +404,7 @@ func (w RedisCustomWebhook) ValidateRedis(redis *dbapi.Redis) error {
 		}
 	}
 
-	return nil
+	return w.validateDistributedRedis(redis)
 }
 
 func ValidateForSentinel(kbClient client.Client, redis *dbapi.Redis) error {

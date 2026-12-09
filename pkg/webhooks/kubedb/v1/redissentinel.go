@@ -142,6 +142,9 @@ func (w RedisSentinelCustomWebhook) ValidateUpdate(ctx context.Context, oldObj, 
 	if err := validateSentinelUpdate(sentinel, oldRedisSentinel); err != nil {
 		return nil, fmt.Errorf("%v", err)
 	}
+	if err := validateDistributedSentinelUpdate(oldRedisSentinel, sentinel); err != nil {
+		return nil, err
+	}
 	return nil, w.ValidateSentinel(sentinel)
 }
 
@@ -273,7 +276,7 @@ func (w RedisSentinelCustomWebhook) ValidateSentinel(sentinel *dbapi.RedisSentin
 		}
 	}
 
-	return nil
+	return w.validateDistributedSentinel(sentinel)
 }
 
 func validateSentinelEnvsForAllContainers(sentinel *dbapi.RedisSentinel) error {

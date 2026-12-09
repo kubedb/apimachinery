@@ -37742,6 +37742,12 @@ func schema_apimachinery_apis_gitops_v1alpha1_RedisStatus(ref common.ReferenceCa
 							Ref: ref("kubedb.dev/apimachinery/apis/kubedb/v1.Age"),
 						},
 					},
+					"disasterRecovery": {
+						SchemaProps: spec.SchemaProps{
+							Description: "DisasterRecovery reports the per data center state of a distributed Redis.",
+							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1.RedisDisasterRecoveryStatus"),
+						},
+					},
 					"gitops": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
@@ -37752,7 +37758,7 @@ func schema_apimachinery_apis_gitops_v1alpha1_RedisStatus(ref common.ReferenceCa
 			},
 		},
 		Dependencies: []string{
-			"kmodules.xyz/client-go/api/v1.Condition", "kubedb.dev/apimachinery/apis/gitops/v1alpha1.GitOpsStatus", "kubedb.dev/apimachinery/apis/kubedb/v1.Age"},
+			"kmodules.xyz/client-go/api/v1.Condition", "kubedb.dev/apimachinery/apis/gitops/v1alpha1.GitOpsStatus", "kubedb.dev/apimachinery/apis/kubedb/v1.Age", "kubedb.dev/apimachinery/apis/kubedb/v1.RedisDisasterRecoveryStatus"},
 	}
 }
 
