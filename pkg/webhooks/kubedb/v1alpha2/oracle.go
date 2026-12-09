@@ -180,16 +180,16 @@ func (w *OracleCustomWebhook) ValidateCreateOrUpdate(db *olddbapi.Oracle) field.
 	}
 
 	if db.IsStandalone() {
-		if ptr.Deref(db.Spec.Replicas, 0) != 1 {
+		if replicas := ptr.Deref(db.Spec.Replicas, 0); replicas != 1 {
 			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("replicas"),
-				db.Name,
-				"number of replicas for standalone must be one "))
+				replicas,
+				"a Standalone Oracle must have exactly 1 replica"))
 		}
 	} else if db.IsDataGuardEnabled() {
-		if ptr.Deref(db.Spec.Replicas, 0) <= 1 {
+		if replicas := ptr.Deref(db.Spec.Replicas, 0); replicas < 2 {
 			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("replicas"),
-				db.Name,
-				"number of replicas can not be nil and can not be less than or equal to 2"))
+				replicas,
+				"a DataGuard Oracle needs at least 2 replicas: one primary and at least one standby"))
 		}
 	}
 

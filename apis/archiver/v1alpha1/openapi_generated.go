@@ -35938,13 +35938,6 @@ func schema_apimachinery_apis_archiver_v1alpha1_OracleIncrementalBackupOptions(r
 							Format:      "",
 						},
 					},
-					"minControlFileRecordKeepDays": {
-						SchemaProps: spec.SchemaProps{
-							Description: "MinControlFileRecordKeepDays raises CONTROL_FILE_RECORD_KEEP_TIME to at least this many days; it is never lowered. Keep it above the retention window, or the control file forgets backups a restore needs. Zero leaves the database setting alone.",
-							Type:        []string{"integer"},
-							Format:      "int32",
-						},
-					},
 					"cumulative": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Cumulative makes every LEVEL 1 cover all changes since the LEVEL 0 instead of since the previous LEVEL 1.",
@@ -36012,6 +36005,13 @@ func schema_apimachinery_apis_archiver_v1alpha1_OracleRMANOptions(ref common.Ref
 							Description: "Compression is the RMAN compression of datafile and archived log backups. NONE stores them as they are. BASIC needs no extra license; its ratio is close to MEDIUM's at more CPU. LOW, MEDIUM and HIGH need the Oracle Advanced Compression option, or the restricted-use rights an Oracle Secure Backup Cloud Module license grants for backups through it. Restores read compressed and uncompressed backups alike, so it can be changed any time.",
 							Type:        []string{"string"},
 							Format:      "",
+						},
+					},
+					"controlFileRecordKeepDays": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ControlFileRecordKeepDays sets CONTROL_FILE_RECORD_KEEP_TIME on every database pod, from the full backups and the incremental-backup loop: how many days the control file keeps the record of a backup before it may be reused. Retention deletes the pieces of a pruned Snapshot through these records; once they are gone, the pieces stay in the bucket. So set it longer than Snapshots are retained. A longer one keeps more records, and the control file grows as they pile up and never shrinks. Left unset, it is raised to 90 days and never lowered.",
+							Type:        []string{"integer"},
+							Format:      "int32",
 						},
 					},
 				},

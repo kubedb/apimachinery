@@ -6225,11 +6225,6 @@ spec:
                   forceLogging:
                     default: true
                     type: boolean
-                  minControlFileRecordKeepDays:
-                    format: int32
-                    maximum: 365
-                    minimum: 0
-                    type: integer
                   rmanTimeout:
                     default: 6h
                     type: string
@@ -13478,6 +13473,11 @@ spec:
                     - MEDIUM
                     - HIGH
                     type: string
+                  controlFileRecordKeepDays:
+                    format: int32
+                    maximum: 365
+                    minimum: 1
+                    type: integer
                 type: object
             required:
             - databases
