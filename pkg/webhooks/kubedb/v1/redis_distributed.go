@@ -64,9 +64,9 @@ func validateDistributedPlacementPolicy(pp *psapi.PlacementPolicy, kind string, 
 	if csc.Slice.SliceName == "" {
 		return nil, fmt.Errorf("'spec.clusterSpreadConstraint.slice.sliceName' is required in PlacementPolicy %s for distributed %s", pp.Name, kind)
 	}
-	if csc.FailoverPolicy != nil {
-		return nil, fmt.Errorf("PlacementPolicy %s sets 'spec.clusterSpreadConstraint.failoverPolicy' (automatic DC failover), which distributed %s does not support yet", pp.Name, kind)
-	}
+	// A failoverPolicy opts a distributed Redis into DC failover: it follows its
+	// primary-dc Lease. A RedisSentinel has no active data center and ignores it, so a
+	// Redis and its Sentinel can share one PlacementPolicy.
 	owner := map[int32]string{}
 	clusters := map[string]bool{}
 	for _, rule := range csc.DistributionRules {
@@ -410,11 +410,17 @@ func validateDistributedRedisUpdate(oldRedis, redis *dbapi.Redis) error {
 	if !redis.Spec.Distributed {
 		return nil
 	}
-	// The operator pins the active data center once. Changing or removing the pin would
+	// The operator pins the active data center once, and moves the pin only to finish a
+	// DC failover, after it promoted the new data center; the phase is FailingOver from
+	// the moment the primary-dc Lease moves. Changing or removing the pin otherwise would
 	// move the master without promoting the new data center first.
 	if old := oldRedis.ActiveDataCenter(); old != "" && redis.ActiveDataCenter() != old {
-		return fmt.Errorf("annotation %s of distributed redis %s/%s can not be changed or removed once set (it is %s): moving the active data center is not supported yet",
-			dbapi.RedisActiveDCAnnotation, redis.Namespace, redis.Name, old)
+		dr := oldRedis.Status.DisasterRecovery
+		failingOver := dr != nil && dr.Phase == dbapi.RedisDRPhaseFailingOver
+		if redis.ActiveDataCenter() == "" || !failingOver {
+			return fmt.Errorf("annotation %s of distributed redis %s/%s can not be changed or removed once set (it is %s): the operator moves it in a DC failover, when the primary-dc Lease of its PlacementPolicy moves",
+				dbapi.RedisActiveDCAnnotation, redis.Namespace, redis.Name, old)
+		}
 	}
 	fields := []distributedField{
 		{"spec.mode", string(oldRedis.Spec.Mode), string(redis.Spec.Mode)},

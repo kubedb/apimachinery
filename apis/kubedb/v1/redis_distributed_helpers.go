@@ -65,6 +65,22 @@ const (
 	RedisDCStateKeyPrimaryHost = "primaryHost"
 	// RedisDCStateKeyPrimaryPort holds the port of the active master.
 	RedisDCStateKeyPrimaryPort = "primaryPort"
+	// RedisDCStateKeyDRMarkerNamespace and RedisDCStateKeyDRMarkerName name the
+	// dr-controlplane active DC marker ConfigMap on the spoke, set when the Redis
+	// follows a primary-dc Lease (its PlacementPolicy has a failoverPolicy). The marker
+	// is the Lease as the spoke's own agent sees it; redis-coordinator fences on it, so
+	// a data center cut off from the coordination plane stops advertising a primary
+	// even when the hub can not reach it.
+	RedisDCStateKeyDRMarkerNamespace = "drMarkerNamespace"
+	RedisDCStateKeyDRMarkerName      = "drMarkerName"
+
+	// RedisSwitchoverToAnnotation requests a planned switchover of a distributed Redis
+	// to a data center. Every Redis that follows the same primary-dc Lease moves with it,
+	// so the operator copies the request to all of them, hands the Lease over once each
+	// is ready in that data center, and removes the annotation from each once it is
+	// active there. To cancel before the Lease moved, remove it from every one of them.
+	// A FailoverGroup sets it on its members to follow the groups it depends on.
+	RedisSwitchoverToAnnotation = "dr.kubedb.com/switchover-to"
 
 	// RedisDCRoleActive and RedisDCRoleStandby are the roles in RedisDCStatus.
 	RedisDCRoleActive  = "Active"

@@ -77,10 +77,10 @@ func TestValidateDistributedPlacementPolicy(t *testing.T) {
 			wantErr:  "sliceName' is required",
 		},
 		{
-			name:     "automatic DC failover is rejected",
+			name:     "DC failover is accepted",
 			csc:      &psapi.ClusterSpreadConstraint{Slice: testSlice, FailoverPolicy: &psapi.FailoverPolicy{Mode: psapi.FailoverModeTwoDC}, DistributionRules: twoDCRules([]int32{0}, []int32{1})},
 			replicas: 2,
-			wantErr:  "failoverPolicy",
+			wantDCs:  []string{"dca", "dcb"},
 		},
 		{
 			name:     "uncovered replica index",
@@ -350,6 +350,31 @@ func TestValidateDistributedRedisUpdate(t *testing.T) {
 				rd.Annotations = map[string]string{dbapi.RedisActiveDCAnnotation: "dcb"}
 				return rd
 			}(),
+			wantErr: "can not be changed or removed once set",
+		},
+		{
+			name: "active data center moved in a DC failover",
+			old: func() *dbapi.Redis {
+				rd := testRedis(dbapi.RedisModeSentinel, 6)
+				rd.Annotations = map[string]string{dbapi.RedisActiveDCAnnotation: "dca"}
+				rd.Status.DisasterRecovery = &dbapi.RedisDisasterRecoveryStatus{ActiveDC: "dca", Phase: dbapi.RedisDRPhaseFailingOver}
+				return rd
+			}(),
+			new: func() *dbapi.Redis {
+				rd := testRedis(dbapi.RedisModeSentinel, 6)
+				rd.Annotations = map[string]string{dbapi.RedisActiveDCAnnotation: "dcb"}
+				return rd
+			}(),
+		},
+		{
+			name: "active data center removed in a DC failover",
+			old: func() *dbapi.Redis {
+				rd := testRedis(dbapi.RedisModeSentinel, 6)
+				rd.Annotations = map[string]string{dbapi.RedisActiveDCAnnotation: "dca"}
+				rd.Status.DisasterRecovery = &dbapi.RedisDisasterRecoveryStatus{ActiveDC: "dca", Phase: dbapi.RedisDRPhaseFailingOver}
+				return rd
+			}(),
+			new:     testRedis(dbapi.RedisModeSentinel, 6),
 			wantErr: "can not be changed or removed once set",
 		},
 		{
