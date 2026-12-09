@@ -165,15 +165,6 @@ type OracleIncrementalBackupOptions struct {
 	// +optional
 	ForceLogging *bool `json:"forceLogging,omitempty"`
 
-	// MinControlFileRecordKeepDays raises CONTROL_FILE_RECORD_KEEP_TIME to at
-	// least this many days; it is never lowered. Keep it above the retention
-	// window, or the control file forgets backups a restore needs. Zero leaves
-	// the database setting alone.
-	// +kubebuilder:validation:Minimum=0
-	// +kubebuilder:validation:Maximum=365
-	// +optional
-	MinControlFileRecordKeepDays int32 `json:"minControlFileRecordKeepDays,omitempty"`
-
 	// Cumulative makes every LEVEL 1 cover all changes since the LEVEL 0 instead
 	// of since the previous LEVEL 1.
 	// +optional
@@ -232,6 +223,19 @@ type OracleRMANOptions struct {
 	// +kubebuilder:default=NONE
 	// +optional
 	Compression OracleRMANCompression `json:"compression,omitempty"`
+
+	// ControlFileRecordKeepDays sets CONTROL_FILE_RECORD_KEEP_TIME on every
+	// database pod, from the full backups and the incremental-backup loop: how
+	// many days the control file keeps the record of a backup before it may be
+	// reused. Retention deletes the pieces of a pruned Snapshot through these
+	// records; once they are gone, the pieces stay in the bucket. So set it
+	// longer than Snapshots are retained. A longer one keeps more records, and
+	// the control file grows as they pile up and never shrinks. Left unset, it
+	// is raised to 90 days and never lowered.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=365
+	// +optional
+	ControlFileRecordKeepDays int32 `json:"controlFileRecordKeepDays,omitempty"`
 }
 
 // OracleRMANCompression is an RMAN backup compression algorithm, or NONE.
