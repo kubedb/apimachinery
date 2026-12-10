@@ -51,7 +51,7 @@ require (
 	kmodules.xyz/client-go v0.34.7
 	kmodules.xyz/crd-schema-fuzz v0.34.1
 	kmodules.xyz/custom-resources v0.34.0
-	kmodules.xyz/monitoring-agent-api v0.34.1
+	kmodules.xyz/monitoring-agent-api v0.34.4
 	kmodules.xyz/objectstore-api v0.34.0
 	kmodules.xyz/offshoot-api v0.34.0
 	kmodules.xyz/resource-metadata v0.52.1
