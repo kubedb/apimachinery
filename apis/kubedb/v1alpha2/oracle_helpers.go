@@ -153,7 +153,11 @@ func (o *Oracle) ObserverPodLabels(podTemplate *ofst.PodTemplateSpec, extraLabel
 	labels := make(map[string]string)
 	labels[kubedb.OracleDatabaseRoleKey] = kubedb.OracleDatabaseRoleObserver
 	extraLabels = append(extraLabels, labels)
-	return o.PodLabels(podTemplate, extraLabels...)
+	podLabels := o.PodLabels(podTemplate, extraLabels...)
+	// The observer is not a database: the component label stays on the database pods
+	// only, so a selector can tell them apart (the archiver sidekick picks its leader by it).
+	delete(podLabels, metautil.ComponentLabelKey)
+	return podLabels
 }
 
 func (o *Oracle) ServiceAccountName() string {
