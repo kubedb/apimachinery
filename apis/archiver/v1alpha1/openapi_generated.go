@@ -36009,7 +36009,7 @@ func schema_apimachinery_apis_archiver_v1alpha1_OracleRMANOptions(ref common.Ref
 					},
 					"controlFileRecordKeepDays": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ControlFileRecordKeepDays sets CONTROL_FILE_RECORD_KEEP_TIME on every database pod, from the full backups and the incremental-backup loop: how many days the control file keeps the record of a backup before it may be reused. Retention deletes the pieces of a pruned Snapshot through these records; once they are gone, the pieces stay in the bucket. So set it longer than Snapshots are retained. A longer one keeps more records, and the control file grows as they pile up and never shrinks. Left unset, it is raised to 90 days and never lowered.",
+							Description: "ControlFileRecordKeepDays sets CONTROL_FILE_RECORD_KEEP_TIME on every database pod, from the full backups and the incremental-backup loop: how many days the control file keeps the record of a backup before it may be reused. Retention deletes the pieces of a pruned Snapshot through these records; once they are gone, the pieces stay in the bucket. So set it longer than Snapshots are retained. A longer one keeps more records, and the control file grows as they pile up and never shrinks. Defaults to 90 days. The value is set exactly, lowering a larger one.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},

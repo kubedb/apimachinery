@@ -230,8 +230,8 @@ type OracleRMANOptions struct {
 	// reused. Retention deletes the pieces of a pruned Snapshot through these
 	// records; once they are gone, the pieces stay in the bucket. So set it
 	// longer than Snapshots are retained. A longer one keeps more records, and
-	// the control file grows as they pile up and never shrinks. Left unset, it
-	// is raised to 90 days and never lowered.
+	// the control file grows as they pile up and never shrinks. Defaults to 90
+	// days. The value is set exactly, lowering a larger one.
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=365
 	// +optional
