@@ -77,6 +77,16 @@ type MilvusVersionSpec struct {
 	// MilvusArchiver (base backup, point-in-time recovery, restore).
 	// +optional
 	Archiver ArchiverSpec `json:"archiver,omitempty"`
+
+	// Coordinator is the milvus-coordinator sidecar image used by a DC-DR (spec.distributed)
+	// Milvus. A Milvus that is not DC-DR does not use it.
+	// +optional
+	Coordinator MilvusVersionCoordinator `json:"coordinator,omitempty"`
+}
+
+// MilvusVersionCoordinator is the milvus-coordinator sidecar image.
+type MilvusVersionCoordinator struct {
+	Image string `json:"image"`
 }
 
 // +k8s:deepcopy-gen=true

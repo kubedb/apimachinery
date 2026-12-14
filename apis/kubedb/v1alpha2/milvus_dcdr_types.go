@@ -44,6 +44,15 @@ type MilvusDCDRSpec struct {
 	// holds and the new primary never received, which an automatic rebuild may discard.
 	// +optional
 	MaxRebuildLossSeconds *int64 `json:"maxRebuildLossSeconds,omitempty"`
+
+	// FailoverWithoutEvidenceAfter is how long the coordinator of the surviving data center waits,
+	// after the old primary became unreachable, before it promotes without evidence that it was
+	// caught up (lag within MaxFailoverLagSeconds when the old primary was last seen). Writes the
+	// old primary never replicated are then lost; the promotion records withoutEvidence. 0 never
+	// promotes without evidence: the data center then waits for the
+	// dr.kubedb.com/accept-failover-data-loss annotation or the accept ConfigMap. Default 5m.
+	// +optional
+	FailoverWithoutEvidenceAfter *metav1.Duration `json:"failoverWithoutEvidenceAfter,omitempty"`
 }
 
 // MilvusDataCenterSpec is the storage of one Member data center of a DC-DR Milvus.
