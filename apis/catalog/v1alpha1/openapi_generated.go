@@ -703,6 +703,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusDatabase":                               schema_apimachinery_apis_catalog_v1alpha1_MilvusDatabase(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersion":                                schema_apimachinery_apis_catalog_v1alpha1_MilvusVersion(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionCoordinator":                     schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionCoordinator(ref),
+		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionDCDR":                            schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionDCDR(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionGPUSpec":                         schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionGPUSpec(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionList":                            schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionList(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionSpec":                            schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionSpec(ref),
@@ -38444,6 +38445,26 @@ func schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionCoordinator(ref comm
 	}
 }
 
+func schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionDCDR(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "MilvusVersionDCDR holds the images of the DC-DR rebuild Jobs.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"seedImage": {
+						SchemaProps: spec.SchemaProps{
+							Description: "SeedImage is the milvus-backup image that seeds a rebuilt data center from the primary.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
 func schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionGPUSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -38608,9 +38629,16 @@ func schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionSpec(ref common.Refe
 					},
 					"coordinator": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Coordinator is the milvus-coordinator sidecar image used by a DC-DR (spec.distributed) Milvus. A Milvus that is not DC-DR does not use it.",
+							Description: "Coordinator is the milvus-coordinator image of a DC-DR (spec.distributed) Milvus: its sidecar and the Job that wipes a data center before a rebuild. A Milvus that is not DC-DR does not use it.",
 							Default:     map[string]interface{}{},
 							Ref:         ref("kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionCoordinator"),
+						},
+					},
+					"dcDR": {
+						SchemaProps: spec.SchemaProps{
+							Description: "DCDR holds the other images a DC-DR (spec.distributed) Milvus uses. A Milvus that is not DC-DR does not use it.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionDCDR"),
 						},
 					},
 				},
@@ -38618,7 +38646,7 @@ func schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionSpec(ref common.Refe
 			},
 		},
 		Dependencies: []string{
-			"kubedb.dev/apimachinery/apis/catalog/v1alpha1.ArchiverSpec", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.ChartInfo", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusDatabase", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionCoordinator", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.SecurityContext", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.UpdateConstraints"},
+			"kubedb.dev/apimachinery/apis/catalog/v1alpha1.ArchiverSpec", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.ChartInfo", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusDatabase", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionCoordinator", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionDCDR", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.SecurityContext", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.UpdateConstraints"},
 	}
 }
 

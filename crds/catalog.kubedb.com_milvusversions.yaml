@@ -140,6 +140,11 @@ spec:
                 required:
                 - image
                 type: object
+              dcDR:
+                properties:
+                  seedImage:
+                    type: string
+                type: object
               deprecated:
                 type: boolean
               endOfLife:
