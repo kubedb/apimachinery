@@ -48,10 +48,19 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
 
+// mariaDBServiceAliases are the serviceTemplates aliases that match a Service of a MariaDB.
+// "maxscale" configures the MaxScale Service in Replication mode.
+var mariaDBServiceAliases = []dbapi.ServiceAlias{
+	dbapi.PrimaryServiceAlias,
+	dbapi.StandbyServiceAlias,
+	dbapi.StatsServiceAlias,
+	dbapi.MaxScaleServiceAlias,
+}
+
 // SetupMariaDBWebhookWithManager registers the webhook for MariaDB in the manager.
 func SetupMariaDBWebhookWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewWebhookManagedBy(mgr).For(&dbapi.MariaDB{}).
-		WithValidator(amv.WithServiceTemplateAliasWarnings(&MariaDBCustomWebhook{DefaultClient: mgr.GetClient()}, dbapi.PrimaryServiceAlias, dbapi.StandbyServiceAlias, dbapi.StatsServiceAlias)).
+		WithValidator(amv.WithServiceTemplateAliasWarnings(&MariaDBCustomWebhook{DefaultClient: mgr.GetClient()}, mariaDBServiceAliases...)).
 		WithDefaulter(&MariaDBCustomWebhook{DefaultClient: mgr.GetClient()}).
 		Complete()
 }
