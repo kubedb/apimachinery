@@ -706,6 +706,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionDCDR":                            schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionDCDR(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionGPUSpec":                         schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionGPUSpec(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionList":                            schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionList(ref),
+		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionSeed":                            schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionSeed(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionSpec":                            schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionSpec(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MongoDBSecurityContext":                       schema_apimachinery_apis_catalog_v1alpha1_MongoDBSecurityContext(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MongoDBVersion":                               schema_apimachinery_apis_catalog_v1alpha1_MongoDBVersion(ref),
@@ -38452,16 +38453,18 @@ func schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionDCDR(ref common.Refe
 				Description: "MilvusVersionDCDR holds the images of the DC-DR rebuild Jobs.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
-					"seedImage": {
+					"seed": {
 						SchemaProps: spec.SchemaProps{
-							Description: "SeedImage is the milvus-backup image that seeds a rebuilt data center from the primary.",
-							Type:        []string{"string"},
-							Format:      "",
+							Description: "Seed is the milvus-backup image that seeds a rebuilt data center from the primary.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionSeed"),
 						},
 					},
 				},
 			},
 		},
+		Dependencies: []string{
+			"kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersionSeed"},
 	}
 }
 
@@ -38546,6 +38549,27 @@ func schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionList(ref common.Refe
 		},
 		Dependencies: []string{
 			"k8s.io/apimachinery/pkg/apis/meta/v1.ListMeta", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.MilvusVersion"},
+	}
+}
+
+func schema_apimachinery_apis_catalog_v1alpha1_MilvusVersionSeed(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "MilvusVersionSeed is the image of the DC-DR seed Jobs.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"image": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+				},
+				Required: []string{"image"},
+			},
+		},
 	}
 }
 

@@ -97,9 +97,14 @@ type MilvusVersionCoordinator struct {
 
 // MilvusVersionDCDR holds the images of the DC-DR rebuild Jobs.
 type MilvusVersionDCDR struct {
-	// SeedImage is the milvus-backup image that seeds a rebuilt data center from the primary.
+	// Seed is the milvus-backup image that seeds a rebuilt data center from the primary.
 	// +optional
-	SeedImage string `json:"seedImage,omitempty"`
+	Seed MilvusVersionSeed `json:"seed,omitempty"`
+}
+
+// MilvusVersionSeed is the image of the DC-DR seed Jobs.
+type MilvusVersionSeed struct {
+	Image string `json:"image"`
 }
 
 // +k8s:deepcopy-gen=true

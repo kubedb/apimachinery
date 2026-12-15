@@ -142,8 +142,13 @@ spec:
                 type: object
               dcDR:
                 properties:
-                  seedImage:
-                    type: string
+                  seed:
+                    properties:
+                      image:
+                        type: string
+                    required:
+                    - image
+                    type: object
                 type: object
               deprecated:
                 type: boolean
