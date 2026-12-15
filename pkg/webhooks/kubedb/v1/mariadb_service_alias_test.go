@@ -24,6 +24,7 @@ import (
 	amv "kubedb.dev/apimachinery/pkg/validator"
 
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
 
@@ -42,8 +43,11 @@ func (passValidator) ValidateDelete(context.Context, runtime.Object) (admission.
 	return nil, nil
 }
 
-func mariaDBWithAliases(aliases ...dbapi.ServiceAlias) *dbapi.MariaDB {
+func mariaDBWithAliases(mode *dbapi.MariaDBMode, aliases ...dbapi.ServiceAlias) *dbapi.MariaDB {
 	db := &dbapi.MariaDB{}
+	if mode != nil {
+		db.Spec.Topology = &dbapi.MariaDBTopology{Mode: mode}
+	}
 	for _, a := range aliases {
 		db.Spec.ServiceTemplates = append(db.Spec.ServiceTemplates, dbapi.MariaDBNamedServiceTemplateSpec{Alias: dbapi.MariaDBServiceAlias(a)})
 	}
@@ -51,28 +55,52 @@ func mariaDBWithAliases(aliases ...dbapi.ServiceAlias) *dbapi.MariaDB {
 }
 
 func TestMariaDBServiceTemplateAliasWarnings(t *testing.T) {
-	v := amv.WithServiceTemplateAliasWarnings(passValidator{}, mariaDBServiceAliases...)
+	v := amv.WithServiceTemplateAliasWarningsFunc(passValidator{}, mariaDBServiceAliases)
 
-	for _, alias := range []dbapi.ServiceAlias{
-		dbapi.PrimaryServiceAlias,
-		dbapi.StandbyServiceAlias,
-		dbapi.StatsServiceAlias,
-		dbapi.MaxScaleServiceAlias,
-	} {
-		warnings, err := v.ValidateCreate(context.TODO(), mariaDBWithAliases(alias))
-		if err != nil {
-			t.Fatalf("alias %q: unexpected error: %v", alias, err)
-		}
-		if len(warnings) != 0 {
-			t.Errorf("alias %q is used by MariaDB but got warnings: %v", alias, warnings)
+	// Services per topology: Replication has {name}, {name}-standby, stats and the MaxScale
+	// Service {name}-mx; Galera and standalone have only {name} and stats.
+	modes := []struct {
+		name string
+		mode *dbapi.MariaDBMode
+		used map[dbapi.ServiceAlias]bool
+	}{
+		{"standalone", nil, map[dbapi.ServiceAlias]bool{
+			dbapi.PrimaryServiceAlias: true, dbapi.StatsServiceAlias: true,
+		}},
+		{"galera", ptr.To(dbapi.MariaDBModeGaleraCluster), map[dbapi.ServiceAlias]bool{
+			dbapi.PrimaryServiceAlias: true, dbapi.StatsServiceAlias: true,
+		}},
+		{"replication", ptr.To(dbapi.MariaDBModeReplication), map[dbapi.ServiceAlias]bool{
+			dbapi.PrimaryServiceAlias: true, dbapi.StandbyServiceAlias: true, dbapi.StatsServiceAlias: true, dbapi.MaxScaleServiceAlias: true,
+		}},
+	}
+	aliases := []dbapi.ServiceAlias{
+		dbapi.PrimaryServiceAlias, dbapi.StandbyServiceAlias, dbapi.StatsServiceAlias, dbapi.MaxScaleServiceAlias,
+	}
+
+	for _, m := range modes {
+		for _, alias := range aliases {
+			warnings, err := v.ValidateCreate(context.TODO(), mariaDBWithAliases(m.mode, alias))
+			if err != nil {
+				t.Fatalf("%s/%s: unexpected error: %v", m.name, alias, err)
+			}
+			wantWarnings := 0
+			if !m.used[alias] {
+				wantWarnings = 1
+			}
+			if len(warnings) != wantWarnings {
+				t.Errorf("%s/%s: want %d warning(s), got %v", m.name, alias, wantWarnings, warnings)
+			}
 		}
 	}
 
-	warnings, err := v.ValidateCreate(context.TODO(), mariaDBWithAliases("bogus"))
+	// every template is checked, not only the first one
+	warnings, err := v.ValidateUpdate(context.TODO(), nil,
+		mariaDBWithAliases(ptr.To(dbapi.MariaDBModeGaleraCluster), dbapi.PrimaryServiceAlias, dbapi.MaxScaleServiceAlias, dbapi.StandbyServiceAlias))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(warnings) != 1 {
-		t.Errorf("want 1 warning for an unknown alias, got %v", warnings)
+	if len(warnings) != 2 {
+		t.Errorf("galera with primary+maxscale+standby: want 2 warnings (maxscale, standby), got %v", warnings)
 	}
 }
