@@ -69,7 +69,28 @@ func (w *MSSQLServerOpsRequestCustomWebhook) ValidateCreate(ctx context.Context,
 		return nil, fmt.Errorf("expected an MSSQLServerOpsRequest object but got %T", obj)
 	}
 	mssqlserverLog.Info("validate create", "name", ops.Name)
+	if err := w.rejectDistributedDatabase(ops); err != nil {
+		return nil, err
+	}
 	return nil, w.validateCreateOrUpdate(ops)
+}
+
+// rejectDistributedDatabase rejects an OpsRequest on a distributed (DC-DR) MSSQLServer: it runs one
+// PetSet and one Availability Group per data center on the spoke clusters, which the OpsRequest
+// steps do not handle yet.
+func (w *MSSQLServerOpsRequestCustomWebhook) rejectDistributedDatabase(req *opsapi.MSSQLServerOpsRequest) error {
+	var db olddbapi.MSSQLServer
+	err := w.DefaultClient.Get(context.TODO(), types.NamespacedName{Name: req.Spec.DatabaseRef.Name, Namespace: req.Namespace}, &db)
+	if apierrors.IsNotFound(err) {
+		return nil // reported by validateCreateOrUpdate
+	}
+	if err != nil {
+		return err
+	}
+	if db.Spec.Distributed {
+		return fmt.Errorf("%s is not supported for the distributed MSSQLServer %s/%s yet", opsapi.ResourceKindMSSQLServerOpsRequest, db.Namespace, db.Name)
+	}
+	return nil
 }
 
 // ValidateUpdate implements webhook.Validator so a webhook will be registered for the type
