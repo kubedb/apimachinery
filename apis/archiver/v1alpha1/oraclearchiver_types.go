@@ -124,7 +124,7 @@ type OracleFullBackupOptions struct {
 
 	// Timeout specifies the maximum duration allowed for a full backup.
 	// +optional
-	// +kubebuilder:validation:XValidation:rule="self.matches('^([0-9]+(ns|us|ms|s|m|h))+$')",message="must be a Go duration such as 30s, 5m or 1h30m"
+	// +kubebuilder:validation:XValidation:rule="self.matches('^(0|([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+)$')",message="must be a Go duration such as 30s, 5m, 1.5h or 0"
 	Timeout *metav1.Duration `json:"timeout,omitempty"`
 
 	// SessionHistoryLimit specifies the number of full backup session histories to retain.
@@ -139,7 +139,7 @@ type OracleIncrementalBackupOptions struct {
 	// any second restorable.
 	// +kubebuilder:default="1h"
 	// +optional
-	// +kubebuilder:validation:XValidation:rule="self.matches('^([0-9]+(ns|us|ms|s|m|h))+$')",message="must be a Go duration such as 30s, 5m or 1h30m"
+	// +kubebuilder:validation:XValidation:rule="self.matches('^(0|([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+)$')",message="must be a Go duration such as 30s, 5m or 1h30m"
 	BackupInterval *metav1.Duration `json:"backupInterval,omitempty"`
 
 	// ArchivelogInterval is the time between archived log cycles, each of which
@@ -147,7 +147,7 @@ type OracleIncrementalBackupOptions struct {
 	// Zero disables them, leaving only LEVEL 1 boundaries restorable.
 	// +kubebuilder:default="1m"
 	// +optional
-	// +kubebuilder:validation:XValidation:rule="self.matches('^([0-9]+(ns|us|ms|s|m|h))+$')",message="must be a Go duration such as 30s, 5m or 1h30m"
+	// +kubebuilder:validation:XValidation:rule="self.matches('^(0|([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+)$')",message="must be a Go duration such as 30s, 5m or 1h30m"
 	ArchivelogInterval *metav1.Duration `json:"archivelogInterval,omitempty"`
 
 	// ArchiveLagTarget sets the database's ARCHIVE_LAG_TARGET, so it switches
@@ -156,7 +156,7 @@ type OracleIncrementalBackupOptions struct {
 	// alone; otherwise 60s to 2h. Ignored on DataGuard, set it on the primary.
 	// +kubebuilder:default="60s"
 	// +optional
-	// +kubebuilder:validation:XValidation:rule="self.matches('^([0-9]+(ns|us|ms|s|m|h))+$')",message="must be a Go duration such as 30s, 5m or 1h30m"
+	// +kubebuilder:validation:XValidation:rule="self.matches('^(0|([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+)$')",message="must be a Go duration such as 30s, 5m or 1h30m"
 	ArchiveLagTarget *metav1.Duration `json:"archiveLagTarget,omitempty"`
 
 	// ForceLogging turns on FORCE LOGGING, so NOLOGGING writes still produce redo;
@@ -180,7 +180,7 @@ type OracleIncrementalBackupOptions struct {
 	// RMANTimeout is how long one RMAN run of the loop may take.
 	// +kubebuilder:default="6h"
 	// +optional
-	// +kubebuilder:validation:XValidation:rule="self.matches('^([0-9]+(ns|us|ms|s|m|h))+$')",message="must be a Go duration such as 30s, 5m or 1h30m"
+	// +kubebuilder:validation:XValidation:rule="self.matches('^(0|([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+)$')",message="must be a Go duration such as 30s, 5m or 1h30m"
 	RMANTimeout *metav1.Duration `json:"rmanTimeout,omitempty"`
 
 	// RuntimeSettings specifies the runtime settings of the loop's pod.
