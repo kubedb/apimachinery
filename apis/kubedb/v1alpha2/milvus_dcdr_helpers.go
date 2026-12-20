@@ -58,8 +58,6 @@ const (
 	MilvusDCDRReplicationUser = "kubedb_cdc"
 	// MilvusDCDRDefaultMaxFailoverLagSeconds is the default of MaxFailoverLagSeconds.
 	MilvusDCDRDefaultMaxFailoverLagSeconds = int64(30)
-	// MilvusDCDRDefaultFailoverWithoutEvidenceAfter is the default of FailoverWithoutEvidenceAfter.
-	MilvusDCDRDefaultFailoverWithoutEvidenceAfter = 5 * time.Minute
 	// MilvusDCDRDefaultSwitchoverTimeout is the default of the switchover-timeout annotation.
 	MilvusDCDRDefaultSwitchoverTimeout = 10 * time.Minute
 
@@ -73,8 +71,6 @@ const (
 	// MilvusDCDRStateConfigMapSuffix names the ConfigMap <db>-dcdr-state that the coordinator of a
 	// data center keeps its role, lag evidence and promotion record in, in that data center.
 	MilvusDCDRStateConfigMapSuffix = "dcdr-state"
-	// MilvusDCDRWarningAnnotation is set on a coordinator pod that promoted without evidence.
-	MilvusDCDRWarningAnnotation = "kubedb.com/dcdr-warning"
 	// MilvusDCDRRoleChangedAtAnnotation is touched on the ServiceExports of a Milvus when the
 	// active data center changes, so KubeSlice re-reads them at once.
 	MilvusDCDRRoleChangedAtAnnotation = "dcdr.kubedb.com/role-changed-at"
@@ -232,15 +228,6 @@ func (m *Milvus) DCDRMaxRebuildLossSeconds() int64 {
 	return 0
 }
 
-// DCDRFailoverWithoutEvidenceAfter returns FailoverWithoutEvidenceAfter or its default; 0 means
-// never promote without evidence.
-func (m *Milvus) DCDRFailoverWithoutEvidenceAfter() time.Duration {
-	if m.Spec.DisasterRecovery != nil && m.Spec.DisasterRecovery.FailoverWithoutEvidenceAfter != nil {
-		return m.Spec.DisasterRecovery.FailoverWithoutEvidenceAfter.Duration
-	}
-	return MilvusDCDRDefaultFailoverWithoutEvidenceAfter
-}
-
 // DCDRStateConfigMapName is the ConfigMap the coordinator of each data center records its state
 // in, in the Milvus namespace of that data center.
 func (m *Milvus) DCDRStateConfigMapName() string {
@@ -248,7 +235,7 @@ func (m *Milvus) DCDRStateConfigMapName() string {
 }
 
 // DCDRAcceptFailoverConfigMapName is the ConfigMap, in the marker namespace of the surviving data
-// center, whose presence lets its coordinator promote without evidence at once. The hub creates it
+// center, whose presence lets its coordinator promote without evidence that it was caught up. The hub creates it
 // from the dr.kubedb.com/accept-failover-data-loss annotation; with the hub down a human creates it.
 func (m *Milvus) DCDRAcceptFailoverConfigMapName() string {
 	return fmt.Sprintf("accept-failover-%s-%s", m.Namespace, m.Name)

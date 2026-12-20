@@ -4646,11 +4646,6 @@ func (in *MilvusDCDRSpec) DeepCopyInto(out *MilvusDCDRSpec) {
 		*out = new(int64)
 		**out = **in
 	}
-	if in.FailoverWithoutEvidenceAfter != nil {
-		in, out := &in.FailoverWithoutEvidenceAfter, &out.FailoverWithoutEvidenceAfter
-		*out = new(metav1.Duration)
-		**out = **in
-	}
 	return
 }
 

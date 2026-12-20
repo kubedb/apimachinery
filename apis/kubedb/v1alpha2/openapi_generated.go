@@ -41434,18 +41434,12 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MilvusDCDRSpec(ref common.Referenc
 							Format:      "int64",
 						},
 					},
-					"failoverWithoutEvidenceAfter": {
-						SchemaProps: spec.SchemaProps{
-							Description: "FailoverWithoutEvidenceAfter is how long the coordinator of the surviving data center waits, after the old primary became unreachable, before it promotes without evidence that it was caught up (lag within MaxFailoverLagSeconds when the old primary was last seen). Writes the old primary never replicated are then lost; the promotion records withoutEvidence. 0 never promotes without evidence: the data center then waits for the dr.kubedb.com/accept-failover-data-loss annotation or the accept ConfigMap. Default 5m.",
-							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Duration"),
-						},
-					},
 				},
 				Required: []string{"dataCenters"},
 			},
 		},
 		Dependencies: []string{
-			"k8s.io/apimachinery/pkg/apis/meta/v1.Duration", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MilvusCDCSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MilvusDataCenterSpec"},
+			"kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MilvusCDCSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MilvusDataCenterSpec"},
 	}
 }
 

@@ -98,10 +98,6 @@ func milvusValidateDCDR(db *olddbapi.Milvus, milvusVersion *catalog.MilvusVersio
 	if dr == nil {
 		return append(errs, field.Required(drPath, "spec.disasterRecovery is required with spec.distributed"))
 	}
-	if dr.FailoverWithoutEvidenceAfter != nil && dr.FailoverWithoutEvidenceAfter.Duration < 0 {
-		errs = append(errs, field.Invalid(drPath.Child("failoverWithoutEvidenceAfter"), dr.FailoverWithoutEvidenceAfter.Duration.String(),
-			"must not be negative; 0 never promotes without evidence"))
-	}
 	dcsPath := drPath.Child("dataCenters")
 	if len(dr.DataCenters) < 2 {
 		errs = append(errs, field.Invalid(dcsPath, len(dr.DataCenters), "a DC-DR Milvus needs at least two data centers"))

@@ -18,13 +18,11 @@ package v1alpha2
 
 import (
 	"testing"
-	"time"
 
 	catalog "kubedb.dev/apimachinery/apis/catalog/v1alpha1"
 	olddbapi "kubedb.dev/apimachinery/apis/kubedb/v1alpha2"
 
 	core "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ofstv2 "kmodules.xyz/offshoot-api/api/v2"
 )
 
@@ -106,12 +104,6 @@ func TestMilvusValidateDCDR(t *testing.T) {
 			db.Spec.Distributed = false
 			db.Spec.DisasterRecovery = nil
 		}, "2.6.26", true},
-		{"failoverWithoutEvidenceAfter negative", func(db *olddbapi.Milvus) {
-			db.Spec.DisasterRecovery.FailoverWithoutEvidenceAfter = &metav1.Duration{Duration: -time.Second}
-		}, "2.6.26", true},
-		{"failoverWithoutEvidenceAfter zero", func(db *olddbapi.Milvus) {
-			db.Spec.DisasterRecovery.FailoverWithoutEvidenceAfter = &metav1.Duration{}
-		}, "2.6.26", false},
 		{"not DC-DR with object storage", func(db *olddbapi.Milvus) {
 			db.Spec.Distributed = false
 			db.Spec.DisasterRecovery = nil
@@ -242,13 +234,6 @@ func TestMilvusDCDRNames(t *testing.T) {
 	}
 	if got := db.DCDRAcceptFailoverConfigMapName(); got != "accept-failover-demo-mv" {
 		t.Errorf("DCDRAcceptFailoverConfigMapName = %q", got)
-	}
-	if got := db.DCDRFailoverWithoutEvidenceAfter(); got != olddbapi.MilvusDCDRDefaultFailoverWithoutEvidenceAfter {
-		t.Errorf("DCDRFailoverWithoutEvidenceAfter default = %v", got)
-	}
-	db.Spec.DisasterRecovery.FailoverWithoutEvidenceAfter = &metav1.Duration{}
-	if got := db.DCDRFailoverWithoutEvidenceAfter(); got != 0 {
-		t.Errorf("DCDRFailoverWithoutEvidenceAfter 0 = %v", got)
 	}
 	if db.DCDRSwitchoverAbortRequested() {
 		t.Errorf("abort without the annotation")

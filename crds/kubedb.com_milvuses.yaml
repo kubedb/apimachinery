@@ -3636,8 +3636,6 @@ spec:
                       type: object
                     minItems: 2
                     type: array
-                  failoverWithoutEvidenceAfter:
-                    type: string
                   maxFailoverLagSeconds:
                     format: int64
                     type: integer
