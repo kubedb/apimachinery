@@ -63,6 +63,7 @@ spec:
                         - documentdb-addon
                         - milvus-addon
                         - redis-addon
+                        - oracle-addon
                         type: string
                       tasks:
                         properties:

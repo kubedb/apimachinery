@@ -6188,7 +6188,7 @@ spec:
                   timeout:
                     type: string
                     x-kubernetes-validations:
-                    - message: must be a Go duration such as 30s, 5m or 1h30m
+                    - message: must be a Go duration such as 30s, 5m, 1.5h or 0
                       rule: self.matches('^(0|([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+)$')
                 required:
                 - driver
