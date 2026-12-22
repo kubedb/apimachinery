@@ -20,12 +20,14 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	catalog "kubedb.dev/apimachinery/apis/catalog/v1alpha1"
 	"kubedb.dev/apimachinery/apis/kubedb"
 	dbapi "kubedb.dev/apimachinery/apis/kubedb/v1"
 	opsapi "kubedb.dev/apimachinery/apis/ops/v1alpha1"
+	amv "kubedb.dev/apimachinery/pkg/validator"
 	opsutil "kubedb.dev/apimachinery/pkg/webhooks/ops"
 
 	"github.com/pkg/errors"
@@ -39,6 +41,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/mergepatch"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	kmapi "kmodules.xyz/client-go/api/v1"
 	meta_util "kmodules.xyz/client-go/meta"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -172,7 +175,7 @@ func (w *PostgresOpsRequestCustomWebhook) validateCreateOrUpdate(req *opsapi.Pos
 				err.Error()))
 		}
 	case opsapi.PostgresOpsRequestTypeReconfigureTLS:
-		if err := w.validatePostgresReconfigureTLSOpsRequest(req); err != nil {
+		if err := w.validatePostgresReconfigureTLSOpsRequest(db, req); err != nil {
 			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("tls"),
 				req.Name,
 				err.Error()))
@@ -447,10 +450,24 @@ func validatePostgresVersionCapabilitiesPreserved(source, target *catalog.Postgr
 	return nil
 }
 
-func (w *PostgresOpsRequestCustomWebhook) validatePostgresReconfigureTLSOpsRequest(req *opsapi.PostgresOpsRequest) error {
+func (w *PostgresOpsRequestCustomWebhook) validatePostgresReconfigureTLSOpsRequest(db *dbapi.Postgres, req *opsapi.PostgresOpsRequest) error {
 	tls := req.Spec.TLS
 	if tls == nil {
 		return errors.New("`spec.tls` nil not supported in ReconfigureTLS type")
+	}
+
+	// Validate the certificate list the database will end up with.
+	if len(tls.Certificates) > 0 {
+		var certs []kmapi.CertificateSpec
+		if db.Spec.TLS != nil {
+			certs = slices.Clone(db.Spec.TLS.Certificates)
+		}
+		for _, cert := range tls.Certificates {
+			certs = kmapi.SetCertificate(certs, cert)
+		}
+		if err := amv.ValidatePostgresGRPCCertificates(certs); err != nil {
+			return err
+		}
 	}
 
 	return nil
