@@ -48,10 +48,21 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
 
+// mariaDBServiceAliases returns the serviceTemplates aliases that match a Service of the given
+// MariaDB, which depends on its topology:
+//   - Replication: primary ({name}), standby ({name}-standby), stats and maxscale ({name}-mx);
+//   - Galera and standalone: primary ({name}) and stats. They have no standby and no MaxScale Service.
+func mariaDBServiceAliases(obj runtime.Object) []dbapi.ServiceAlias {
+	if db, ok := obj.(*dbapi.MariaDB); ok && !db.IsMariaDBReplication() {
+		return []dbapi.ServiceAlias{dbapi.PrimaryServiceAlias, dbapi.StatsServiceAlias}
+	}
+	return []dbapi.ServiceAlias{dbapi.PrimaryServiceAlias, dbapi.StandbyServiceAlias, dbapi.StatsServiceAlias, dbapi.MaxScaleServiceAlias}
+}
+
 // SetupMariaDBWebhookWithManager registers the webhook for MariaDB in the manager.
 func SetupMariaDBWebhookWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewWebhookManagedBy(mgr).For(&dbapi.MariaDB{}).
-		WithValidator(amv.WithServiceTemplateAliasWarnings(&MariaDBCustomWebhook{DefaultClient: mgr.GetClient()}, dbapi.PrimaryServiceAlias, dbapi.StandbyServiceAlias, dbapi.StatsServiceAlias)).
+		WithValidator(amv.WithServiceTemplateAliasWarningsFunc(&MariaDBCustomWebhook{DefaultClient: mgr.GetClient()}, mariaDBServiceAliases)).
 		WithDefaulter(&MariaDBCustomWebhook{DefaultClient: mgr.GetClient()}).
 		Complete()
 }

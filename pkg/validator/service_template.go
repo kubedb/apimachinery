@@ -30,12 +30,19 @@ import (
 
 type serviceTemplateAliasValidator struct {
 	admission.CustomValidator
-	supported []dbapi.ServiceAlias
+	supported func(obj runtime.Object) []dbapi.ServiceAlias
 }
 
 // WithServiceTemplateAliasWarnings warns about spec.serviceTemplates entries whose alias has no
 // matching Service for this database, since the operator silently ignores them.
 func WithServiceTemplateAliasWarnings(v admission.CustomValidator, supported ...dbapi.ServiceAlias) admission.CustomValidator {
+	return WithServiceTemplateAliasWarningsFunc(v, func(runtime.Object) []dbapi.ServiceAlias { return supported })
+}
+
+// WithServiceTemplateAliasWarningsFunc is WithServiceTemplateAliasWarnings for databases whose
+// Services depend on the object itself (for example its topology): supported returns the
+// aliases that match a Service of the given object.
+func WithServiceTemplateAliasWarningsFunc(v admission.CustomValidator, supported func(obj runtime.Object) []dbapi.ServiceAlias) admission.CustomValidator {
 	return serviceTemplateAliasValidator{CustomValidator: v, supported: supported}
 }
 
@@ -66,6 +73,7 @@ func (v serviceTemplateAliasValidator) aliasWarnings(obj runtime.Object) (admiss
 	if err != nil {
 		return nil, err
 	}
+	supported := v.supported(obj)
 	var warnings admission.Warnings
 	for i, t := range templates {
 		m, ok := t.(map[string]any)
@@ -73,8 +81,8 @@ func (v serviceTemplateAliasValidator) aliasWarnings(obj runtime.Object) (admiss
 			continue
 		}
 		alias, _ := m["alias"].(string)
-		if !slices.Contains(v.supported, dbapi.ServiceAlias(alias)) {
-			warnings = append(warnings, fmt.Sprintf("spec.serviceTemplates[%d].alias %q is not used by this database and will be ignored; supported aliases: %v", i, alias, v.supported))
+		if !slices.Contains(supported, dbapi.ServiceAlias(alias)) {
+			warnings = append(warnings, fmt.Sprintf("spec.serviceTemplates[%d].alias %q is not used by this database and will be ignored; supported aliases: %v", i, alias, supported))
 		}
 	}
 	return warnings, nil
