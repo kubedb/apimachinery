@@ -190,8 +190,10 @@ func (m *Milvus) DCDRServiceName(dc string) string {
 // those of a normal one: clients and CDC reach <db> and every <db>-<dc> over the slice. The data
 // centers cannot be changed, so the list never does either.
 func (m *Milvus) DCDRCertificateDNSNames() []string {
-	services := []string{m.ServiceName()}
-	for _, dc := range m.DCDRDataCenterNames() {
+	dcs := m.DCDRDataCenterNames()
+	services := make([]string, 0, 1+len(dcs))
+	services = append(services, m.ServiceName())
+	for _, dc := range dcs {
 		services = append(services, m.DCDRServiceName(dc))
 	}
 	names := make([]string, 0, 4*len(services))
