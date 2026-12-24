@@ -27,6 +27,7 @@ import (
 	opsapi "kubedb.dev/apimachinery/apis/ops/v1alpha1"
 
 	"github.com/pkg/errors"
+	vsecretapi "go.virtual-secrets.dev/apimachinery/apis/virtual/v1alpha1"
 	"gomodules.xyz/x/arrays"
 	core "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
@@ -69,7 +70,76 @@ func (w *MilvusOpsRequestCustomWebhook) ValidateCreate(ctx context.Context, obj 
 		return nil, fmt.Errorf("expected a MilvusOpsRequest object but got %T", obj)
 	}
 	milvusOpsReqLog.Info("validate create", "name", ops.Name)
-	return nil, w.validateCreateOrUpdate(ops)
+	var warnings admission.Warnings
+	// A DC-DR Milvus runs only what has a DC-DR implementation; the ops-manager refuses the rest too,
+	// before pausing anything. Only on create: a running request changes what these checks read.
+	if db, err := w.hasDatabaseRef(ops); err == nil && db.IsDCDR() {
+		if why := opsapi.MilvusDCDROpsRefusal(db, ops); why != "" {
+			return nil, field.Forbidden(field.NewPath("spec").Child("type"), why)
+		}
+		if warnings, err = w.validateMilvusDCDROnCreate(ctx, db, ops); err != nil {
+			return nil, err
+		}
+	}
+	return warnings, w.validateCreateOrUpdate(ops)
+}
+
+// milvusDCDRMaxStreamingNodes is where more streaming nodes stop helping: each data center has this
+// many write-ahead log channels to spread over them.
+const milvusDCDRMaxStreamingNodes = dbapi.MilvusDCDRDMLChannelNum
+
+func (w *MilvusOpsRequestCustomWebhook) validateMilvusDCDROnCreate(ctx context.Context, db *dbapi.Milvus, req *opsapi.MilvusOpsRequest) (admission.Warnings, error) {
+	switch req.Spec.Type {
+	case opsapi.MilvusOpsRequestTypeReconfigure:
+		if req.Spec.Configuration == nil {
+			return nil, nil
+		}
+		keys, err := opsapi.MilvusDCDRProtectedConfigKeys(req.Spec.Configuration.ApplyConfig[kubedb.MilvusConfigFileName])
+		path := field.NewPath("spec", "configuration", "applyConfig").Key(kubedb.MilvusConfigFileName)
+		if err != nil {
+			return nil, field.Invalid(path, req.Name, err.Error())
+		}
+		if len(keys) > 0 {
+			return nil, field.Forbidden(path, fmt.Sprintf("KubeDB owns these settings in a DC-DR Milvus: %s", strings.Join(keys, ", ")))
+		}
+	case opsapi.MilvusOpsRequestTypeRotateAuth:
+		if a := req.Spec.Authentication; a != nil && a.SecretRef != nil && a.SecretRef.Name != "" {
+			path := field.NewPath("spec", "authentication", "secretRef")
+			if a.SecretRef.APIGroup == vsecretapi.GroupName {
+				return nil, field.Forbidden(path, "virtual secrets are not supported for a DC-DR Milvus")
+			}
+			user, err := authSecretUsername(ctx, w.DefaultClient, req.Namespace, a.SecretRef.Name, false)
+			if err == nil && user != kubedb.MilvusUsername {
+				return nil, field.Invalid(path, a.SecretRef.Name, fmt.Sprintf("the username must stay %q", kubedb.MilvusUsername))
+			}
+		}
+	case opsapi.MilvusOpsRequestTypeUpdateVersion:
+		if req.Spec.UpdateVersion == nil {
+			return nil, nil
+		}
+		path := field.NewPath("spec", "updateVersion", "targetVersion")
+		current, target := &catalog.MilvusVersion{}, &catalog.MilvusVersion{}
+		if err := w.DefaultClient.Get(ctx, types.NamespacedName{Name: db.Spec.Version}, current); err != nil {
+			return nil, err
+		}
+		if err := w.DefaultClient.Get(ctx, types.NamespacedName{Name: req.Spec.UpdateVersion.TargetVersion}, target); err != nil {
+			return nil, err
+		}
+		if why := opsapi.MilvusDCDRUpdateVersionRefusal(current, target); why != "" {
+			return nil, field.Forbidden(path, why)
+		}
+	case opsapi.MilvusOpsRequestTypeHorizontalScaling:
+		targets, err := opsapi.MilvusDCDRScaleTargets(db, req.Spec.HorizontalScaling)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range targets {
+			if t.NodeType == dbapi.MilvusNodeRoleStreamingNode && t.Desired > milvusDCDRMaxStreamingNodes {
+				return admission.Warnings{fmt.Sprintf("a DC-DR Milvus has %d write-ahead log channels: more streaming nodes stay idle", milvusDCDRMaxStreamingNodes)}, nil
+			}
+		}
+	}
+	return nil, nil
 }
 
 // ValidateUpdate implements webhook.Validator so a webhook will be registered for the type
@@ -217,6 +287,12 @@ func (w *MilvusOpsRequestCustomWebhook) validateMilvusUpdateVersionOpsRequest(db
 	updateVersionSpec := req.Spec.UpdateVersion
 	if updateVersionSpec == nil {
 		return errors.New("spec.updateVersion nil not supported in UpdateVersion type")
+	}
+
+	// A DC-DR update patches spec.version before the restarts, and asking for the same version again
+	// finishes one that stopped halfway.
+	if db.IsDCDR() && db.Spec.Version == updateVersionSpec.TargetVersion {
+		return nil
 	}
 
 	yes, err := IsUpgradable(w.DefaultClient, "MilvusVersion", db.Spec.Version, updateVersionSpec.TargetVersion)
