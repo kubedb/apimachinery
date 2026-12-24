@@ -93,6 +93,14 @@ func (w *ClickHouseCustomWebhook) ValidateCreate(ctx context.Context, obj runtim
 	if err := w.ValidateCreateOrUpdate(db); err != nil {
 		return nil, err
 	}
+	// The init scripts run on the first start, through the image entrypoint: it waits for the server and runs
+	// clickhouse-client on the plain ports.
+	if db.Spec.RequireSSL && db.Spec.Init != nil && db.Spec.Init.Script != nil && !db.Spec.Init.Initialized {
+		return nil, apierrors.NewInvalid(schema.GroupKind{Group: "ClickHouse.kubedb.com", Kind: "ClickHouse"}, db.Name, field.ErrorList{
+			field.Invalid(field.NewPath("spec").Child("requireSSL"), db.Spec.RequireSSL,
+				"requireSSL is not supported with spec.init.script: the init scripts run over the plain ports. Create the ClickHouse without requireSSL and turn it on with a ReconfigureTLS OpsRequest"),
+		})
+	}
 	if err := validateClickHouseKeeperReplicas(nil, db); err != nil {
 		return nil, err
 	}
@@ -206,6 +214,23 @@ func (w *ClickHouseCustomWebhook) ValidateCreateOrUpdate(db *olddbapi.ClickHouse
 			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("tls").Child("sslVerificationMode"),
 				db.Name,
 				"sslVerificationMode is missing"))
+			return apierrors.NewInvalid(schema.GroupKind{Group: "ClickHouse.kubedb.com", Kind: "ClickHouse"}, db.Name, allErr)
+		}
+	}
+
+	if db.Spec.RequireSSL {
+		// The plain ports can only close when the server has its certificate (spec.tls.issuerRef): the secure
+		// ports are then the only way in, for the clients, the operator and the other replicas.
+		if !db.IsServerTLSEnabled() {
+			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("requireSSL"),
+				db.Spec.RequireSSL,
+				"requireSSL needs spec.tls.issuerRef: without a server certificate ClickHouse has no secure port"))
+			return apierrors.NewInvalid(schema.GroupKind{Group: "ClickHouse.kubedb.com", Kind: "ClickHouse"}, db.Name, allErr)
+		}
+		if db.IsDCDRDistributed() {
+			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("requireSSL"),
+				db.Spec.RequireSSL,
+				"requireSSL is not supported on a DC-DR ClickHouse"))
 			return apierrors.NewInvalid(schema.GroupKind{Group: "ClickHouse.kubedb.com", Kind: "ClickHouse"}, db.Name, allErr)
 		}
 	}

@@ -245,9 +245,25 @@ func (c *ClickHouse) SidekickLabels(skName string) map[string]string {
 	})
 }
 
+// GetConnectionScheme is the scheme of the AppBinding: https when the ClickHouse serves TLS.
 func (c *ClickHouse) GetConnectionScheme() string {
-	scheme := "http"
-	return scheme
+	if c.IsServerTLSEnabled() {
+		return "https"
+	}
+	return "http"
+}
+
+// IsServerTLSEnabled reports whether the ClickHouse serves TLS: spec.tls with an issuerRef gives the server its
+// certificate and opens the secure native (9440) and HTTPS (8443) ports. spec.tls with only
+// clientCaCertificateRefs (CAs ClickHouse trusts as a client) does not.
+func (c *ClickHouse) IsServerTLSEnabled() bool {
+	return c.Spec.TLS != nil && c.Spec.TLS.IssuerRef != nil
+}
+
+// IsTLSOnly reports whether the plain ports of the ClickHouse are closed (spec.requireSSL on a ClickHouse that
+// serves TLS).
+func (c *ClickHouse) IsTLSOnly() bool {
+	return c.Spec.RequireSSL && c.IsServerTLSEnabled()
 }
 
 // CertificateName returns the default certificate name and/or certificate secret name for a certificate alias

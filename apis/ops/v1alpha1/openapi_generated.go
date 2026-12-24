@@ -34739,6 +34739,13 @@ func schema_apimachinery_apis_ops_v1alpha1_ClickHouseTLSSpec(ref common.Referenc
 							Format:      "",
 						},
 					},
+					"requireSSL": {
+						SchemaProps: spec.SchemaProps{
+							Description: "RequireSSL sets spec.requireSSL of the ClickHouse: true closes its plain ports, false opens them again. Removing TLS sets it to false.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
 				},
 			},
 		},
