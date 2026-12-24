@@ -93,6 +93,9 @@ func (w *ClickHouseCustomWebhook) ValidateCreate(ctx context.Context, obj runtim
 	if err := w.ValidateCreateOrUpdate(db); err != nil {
 		return nil, err
 	}
+	if err := validateClickHouseKeeperReplicas(nil, db); err != nil {
+		return nil, err
+	}
 	return w.validateDistributedClickHouse(db)
 }
 
@@ -119,7 +122,37 @@ func (w *ClickHouseCustomWebhook) ValidateUpdate(ctx context.Context, old, newOb
 	if err := w.ValidateCreateOrUpdate(db); err != nil {
 		return nil, err
 	}
+	if err := validateClickHouseKeeperReplicas(oldDB, db); err != nil {
+		return nil, err
+	}
 	return w.validateDistributedClickHouse(db)
+}
+
+// validateClickHouseKeeperReplicas requires at least olddbapi.ClickHouseKeeperMinReplicas members for a KubeDB-managed
+// Keeper. An update is checked only when it changes the count, so an existing ClickHouse that runs fewer can still be
+// updated (paused, resumed, reconfigured) and scaled up through an OpsRequest.
+func validateClickHouseKeeperReplicas(oldDB, db *olddbapi.ClickHouse) error {
+	replicas := func(c *olddbapi.ClickHouse) *int32 {
+		if c == nil || c.Spec.ClusterTopology == nil || c.Spec.ClusterTopology.ClickHouseKeeper == nil ||
+			c.Spec.ClusterTopology.ClickHouseKeeper.ExternallyManaged || c.Spec.ClusterTopology.ClickHouseKeeper.Spec == nil {
+			return nil
+		}
+		return c.Spec.ClusterTopology.ClickHouseKeeper.Spec.Replicas
+	}
+	n := replicas(db)
+	if n == nil {
+		return nil
+	}
+	if old := replicas(oldDB); old != nil && *old == *n {
+		return nil
+	}
+	if *n < olddbapi.ClickHouseKeeperMinReplicas {
+		return apierrors.NewInvalid(schema.GroupKind{Group: "ClickHouse.kubedb.com", Kind: "ClickHouse"}, db.Name, field.ErrorList{
+			field.Invalid(field.NewPath("spec").Child("clusterTopology").Child("clickHouseKeeper").Child("spec").Child("replicas"),
+				*n, fmt.Sprintf("ClickHouse Keeper needs at least %d replicas", olddbapi.ClickHouseKeeperMinReplicas)),
+		})
+	}
+	return nil
 }
 
 // ValidateDelete implements webhook.Validator so a webhook will be registered for the type
