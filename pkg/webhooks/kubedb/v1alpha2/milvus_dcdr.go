@@ -87,6 +87,12 @@ func milvusValidateDCDR(db *olddbapi.Milvus, milvusVersion *catalog.MilvusVersio
 			errs = append(errs, field.Forbidden(u.path, "not supported for a DC-DR Milvus (spec.distributed)"))
 		}
 	}
+	if db.Spec.TLS != nil && dcdrTLSMode(db.Spec.TLS.External) == olddbapi.TLSModeMTLS {
+		// Milvus then asks for a client certificate on its REST port too, which milvus-backup cannot
+		// send: its restore fails, so an old primary could never be rebuilt after a failover.
+		errs = append(errs, field.Forbidden(spec.Child("tls", "external", "mode"),
+			"mTLS is not supported for a DC-DR Milvus: a data center could not be rebuilt after a failover; use TLS"))
+	}
 	if db.Spec.DisableSecurity {
 		errs = append(errs, field.Forbidden(spec.Child("disableSecurity"),
 			"a DC-DR Milvus needs authentication: CDC connects to the peer data centers with a dedicated user"))

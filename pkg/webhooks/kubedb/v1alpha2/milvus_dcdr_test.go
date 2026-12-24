@@ -78,6 +78,12 @@ func TestMilvusValidateDCDR(t *testing.T) {
 		{"archiver", func(db *olddbapi.Milvus) { db.Spec.Archiver = &olddbapi.Archiver{} }, "2.6.26", true},
 		{"monitor", func(db *olddbapi.Milvus) { db.Spec.Monitor = &mona.AgentSpec{} }, "2.6.26", false},
 		{"tls", func(db *olddbapi.Milvus) { db.Spec.TLS = &olddbapi.MilvusTLSConfig{} }, "2.6.26", false},
+		{"one-way external tls", func(db *olddbapi.Milvus) {
+			db.Spec.TLS = &olddbapi.MilvusTLSConfig{External: &olddbapi.ProtocolTLSConfig{Mode: olddbapi.TLSModeTLS}}
+		}, "2.6.26", false},
+		{"external mtls", func(db *olddbapi.Milvus) {
+			db.Spec.TLS = &olddbapi.MilvusTLSConfig{External: &olddbapi.ProtocolTLSConfig{Mode: olddbapi.TLSModeMTLS}}
+		}, "2.6.26", true},
 		{"security disabled", func(db *olddbapi.Milvus) { db.Spec.DisableSecurity = true }, "2.6.26", true},
 		{"disasterRecovery without distributed", func(db *olddbapi.Milvus) { db.Spec.Distributed = false }, "2.6.26", true},
 		{"unused shared object storage", func(db *olddbapi.Milvus) {
