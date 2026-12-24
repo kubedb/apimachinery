@@ -186,6 +186,27 @@ func (m *Milvus) DCDRServiceName(dc string) string {
 	return meta_util.NameWithSuffix(m.OffshootName(), dc)
 }
 
+// DCDRCertificateDNSNames are the names the server certificate of a DC-DR Milvus needs besides
+// those of a normal one: clients and CDC reach <db> and every <db>-<dc> over the slice. The data
+// centers cannot be changed, so the list never does either.
+func (m *Milvus) DCDRCertificateDNSNames() []string {
+	services := []string{m.ServiceName()}
+	for _, dc := range m.DCDRDataCenterNames() {
+		services = append(services, m.DCDRServiceName(dc))
+	}
+	names := make([]string, 0, 4*len(services))
+	for _, svc := range services {
+		name := svc + "." + m.Namespace + ".svc"
+		names = append(names, svc, name, name+".cluster.local", name+"."+kubedb.KubeSliceDomainSuffix)
+	}
+	return names
+}
+
+// DCDRMetricsServiceName is the export that reaches the metrics port of every pod of one data center.
+func (m *Milvus) DCDRMetricsServiceName(dc string) string {
+	return meta_util.NameWithSuffix(m.DCDRServiceName(dc), "metrics")
+}
+
 // DCDRServiceAddress is the cross cluster address of one data center's proxies.
 func (m *Milvus) DCDRServiceAddress(dc string) string {
 	return fmt.Sprintf("%s.%s.svc.%s:%d", m.DCDRServiceName(dc), m.Namespace, kubedb.KubeSliceDomainSuffix, kubedb.MilvusGrpcPort)
