@@ -30,6 +30,7 @@ import (
 	"kubedb.dev/apimachinery/apis/kubedb"
 	dbapi "kubedb.dev/apimachinery/apis/kubedb/v1"
 	olddbapi "kubedb.dev/apimachinery/apis/kubedb/v1alpha2"
+	opsapi "kubedb.dev/apimachinery/apis/ops/v1alpha1"
 	amv "kubedb.dev/apimachinery/pkg/validator"
 
 	"github.com/pkg/errors"
@@ -125,6 +126,9 @@ func (w *OracleCustomWebhook) ValidateUpdate(ctx context.Context, old, newObj ru
 	if ptr.Deref(olddb.Spec.Replicas, 0) > 1 && ptr.Deref(db.Spec.Replicas, 0) == 1 {
 		return nil, fmt.Errorf("can't scale down to 1 replica")
 	}
+	if err := w.oracleValidateReplicasChange(ctx, olddb, db); err != nil {
+		return nil, err
+	}
 	oraLog.Info("validate update", "name", db.Name)
 
 	allErr := w.ValidateCreateOrUpdate(db)
@@ -134,6 +138,34 @@ func (w *OracleCustomWebhook) ValidateUpdate(ctx context.Context, old, newObj ru
 	}
 
 	return nil, apierrors.NewInvalid(schema.GroupKind{Group: kubedb.GroupName, Kind: olddbapi.ResourceKindOracle}, db.Name, allErr)
+}
+
+// oracleValidateReplicasChange refuses a direct spec.replicas change of a DataGuard Oracle. Its broker
+// configuration is built when the cluster bootstraps, so a pod added by a plain replicas change comes up as a
+// standby outside the broker, and a removed one stays in it. A HorizontalScaling OracleOpsRequest adds or
+// removes the standbys in the broker and sets spec.replicas when it is done; only that change is allowed.
+func (w *OracleCustomWebhook) oracleValidateReplicasChange(ctx context.Context, olddb, db *olddbapi.Oracle) error {
+	if olddb.Spec.Mode != olddbapi.OracleModeDataGuard || olddb.Spec.Replicas == nil ||
+		ptr.Deref(olddb.Spec.Replicas, 0) == ptr.Deref(db.Spec.Replicas, 0) {
+		return nil
+	}
+	var reqs opsapi.OracleOpsRequestList
+	if err := w.DefaultClient.List(ctx, &reqs, client.InNamespace(db.Namespace)); err != nil {
+		return fmt.Errorf("failed to list the OracleOpsRequests of %s/%s: %w", db.Namespace, db.Name, err)
+	}
+	for _, r := range reqs.Items {
+		if r.Spec.DatabaseRef.Name == db.Name &&
+			r.Spec.Type == opsapi.OracleOpsRequestTypeHorizontalScaling &&
+			r.Status.Phase == opsapi.OpsRequestPhaseProgressing &&
+			r.Spec.HorizontalScaling != nil && r.Spec.HorizontalScaling.Replicas != nil &&
+			*r.Spec.HorizontalScaling.Replicas == ptr.Deref(db.Spec.Replicas, 0) {
+			return nil
+		}
+	}
+	return field.Forbidden(field.NewPath("spec").Child("replicas"),
+		fmt.Sprintf("the replicas of the DataGuard Oracle %s/%s can't be changed directly (%d -> %d); create an %s of type %s instead",
+			db.Namespace, db.Name, ptr.Deref(olddb.Spec.Replicas, 0), ptr.Deref(db.Spec.Replicas, 0),
+			opsapi.ResourceKindOracleOpsRequest, opsapi.OracleOpsRequestTypeHorizontalScaling))
 }
 
 // ValidateDelete implements webhook.Validator so a webhook will be registered for the type

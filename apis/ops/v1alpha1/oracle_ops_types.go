@@ -55,6 +55,8 @@ type OracleOpsRequestSpec struct {
 	DatabaseRef core.LocalObjectReference `json:"databaseRef"`
 	// Specifies the ops request type: UpdateVersion, HorizontalScaling, VerticalScaling etc.
 	Type OracleOpsRequestType `json:"type"`
+	// Specifies information necessary for horizontal scaling (DataGuard only)
+	HorizontalScaling *OracleHorizontalScalingSpec `json:"horizontalScaling,omitempty"`
 	// Specifies information necessary for vertical scaling
 	VerticalScaling *OracleVerticalScalingSpec `json:"verticalScaling,omitempty"`
 	// Specifies information necessary for vertical scaling
@@ -91,9 +93,15 @@ type OracleMigrationSpec struct {
 	OldPVReclaimPolicy core.PersistentVolumeReclaimPolicy `json:"oldPVReclaimPolicy,omitempty"`
 }
 
-// +kubebuilder:validation:Enum=Restart;Reconfigure;ReconfigureTLS;StorageMigration;VerticalScaling;VolumeExpansion;RotateAuth
-// ENUM(Restart, Reconfigure, ReconfigureTLS, StorageMigration, VerticalScaling, VolumeExpansion, RotateAuth)
+// +kubebuilder:validation:Enum=Restart;Reconfigure;ReconfigureTLS;StorageMigration;HorizontalScaling;VerticalScaling;VolumeExpansion;RotateAuth
+// ENUM(Restart, Reconfigure, ReconfigureTLS, StorageMigration, HorizontalScaling, VerticalScaling, VolumeExpansion, RotateAuth)
 type OracleOpsRequestType string
+
+// OracleHorizontalScalingSpec contains the horizontal scaling information of a DataGuard Oracle.
+// Replicas counts the primary and every standby; it must be at least 2.
+type OracleHorizontalScalingSpec struct {
+	Replicas *int32 `json:"replicas,omitempty"`
+}
 
 // OracleVerticalScalingSpec contains the vertical scaling information of an Oracle cluster
 type OracleVerticalScalingSpec struct {

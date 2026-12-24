@@ -19,6 +19,8 @@ const (
 	OracleOpsRequestTypeReconfigureTLS OracleOpsRequestType = "ReconfigureTLS"
 	// OracleOpsRequestTypeStorageMigration is a OracleOpsRequestType of type StorageMigration.
 	OracleOpsRequestTypeStorageMigration OracleOpsRequestType = "StorageMigration"
+	// OracleOpsRequestTypeHorizontalScaling is a OracleOpsRequestType of type HorizontalScaling.
+	OracleOpsRequestTypeHorizontalScaling OracleOpsRequestType = "HorizontalScaling"
 	// OracleOpsRequestTypeVerticalScaling is a OracleOpsRequestType of type VerticalScaling.
 	OracleOpsRequestTypeVerticalScaling OracleOpsRequestType = "VerticalScaling"
 	// OracleOpsRequestTypeVolumeExpansion is a OracleOpsRequestType of type VolumeExpansion.
@@ -34,6 +36,7 @@ var _OracleOpsRequestTypeNames = []string{
 	string(OracleOpsRequestTypeReconfigure),
 	string(OracleOpsRequestTypeReconfigureTLS),
 	string(OracleOpsRequestTypeStorageMigration),
+	string(OracleOpsRequestTypeHorizontalScaling),
 	string(OracleOpsRequestTypeVerticalScaling),
 	string(OracleOpsRequestTypeVolumeExpansion),
 	string(OracleOpsRequestTypeRotateAuth),
@@ -53,6 +56,7 @@ func OracleOpsRequestTypeValues() []OracleOpsRequestType {
 		OracleOpsRequestTypeReconfigure,
 		OracleOpsRequestTypeReconfigureTLS,
 		OracleOpsRequestTypeStorageMigration,
+		OracleOpsRequestTypeHorizontalScaling,
 		OracleOpsRequestTypeVerticalScaling,
 		OracleOpsRequestTypeVolumeExpansion,
 		OracleOpsRequestTypeRotateAuth,
@@ -72,13 +76,14 @@ func (x OracleOpsRequestType) IsValid() bool {
 }
 
 var _OracleOpsRequestTypeValue = map[string]OracleOpsRequestType{
-	"Restart":          OracleOpsRequestTypeRestart,
-	"Reconfigure":      OracleOpsRequestTypeReconfigure,
-	"ReconfigureTLS":   OracleOpsRequestTypeReconfigureTLS,
-	"StorageMigration": OracleOpsRequestTypeStorageMigration,
-	"VerticalScaling":  OracleOpsRequestTypeVerticalScaling,
-	"VolumeExpansion":  OracleOpsRequestTypeVolumeExpansion,
-	"RotateAuth":       OracleOpsRequestTypeRotateAuth,
+	"Restart":           OracleOpsRequestTypeRestart,
+	"Reconfigure":       OracleOpsRequestTypeReconfigure,
+	"ReconfigureTLS":    OracleOpsRequestTypeReconfigureTLS,
+	"StorageMigration":  OracleOpsRequestTypeStorageMigration,
+	"HorizontalScaling": OracleOpsRequestTypeHorizontalScaling,
+	"VerticalScaling":   OracleOpsRequestTypeVerticalScaling,
+	"VolumeExpansion":   OracleOpsRequestTypeVolumeExpansion,
+	"RotateAuth":        OracleOpsRequestTypeRotateAuth,
 }
 
 // ParseOracleOpsRequestType attempts to convert a string to a OracleOpsRequestType.

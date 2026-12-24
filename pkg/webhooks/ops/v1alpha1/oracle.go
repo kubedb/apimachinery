@@ -65,7 +65,23 @@ func (w *OracleOpsRequestCustomWebhook) ValidateCreate(ctx context.Context, obj 
 		return nil, fmt.Errorf("expected an OracleOpsRequest object but got %T", obj)
 	}
 	oracleOpsReqLog.Info("validate create", "name", ops.Name)
-	return nil, w.validateCreateOrUpdate(ops)
+	if err := w.validateCreateOrUpdate(ops); err != nil {
+		return nil, err
+	}
+	if ops.Spec.Type == opsapi.OracleOpsRequestTypeHorizontalScaling {
+		// Checked on create only: the request sets spec.replicas of the database when it is done,
+		// and its own status updates must still pass afterwards.
+		db, err := w.hasDatabaseRef(ops)
+		if err != nil {
+			return nil, err
+		}
+		if want := ops.Spec.HorizontalScaling.Replicas; db.Spec.Replicas != nil && *db.Spec.Replicas == *want {
+			return nil, apierrors.NewInvalid(schema.GroupKind{Group: "oracleopsrequests.kubedb.com", Kind: "OracleOpsRequest"}, ops.Name,
+				field.ErrorList{field.Invalid(field.NewPath("spec").Child("horizontalScaling").Child("replicas"), *want,
+					fmt.Sprintf("%s/%s already has %d replicas", db.Namespace, db.Name, *want))})
+		}
+	}
+	return nil, nil
 }
 
 // ValidateUpdate implements webhook.Validator so a webhook will be registered for the type
@@ -122,7 +138,7 @@ func (w *OracleOpsRequestCustomWebhook) validateCreateOrUpdate(req *opsapi.Oracl
 			fmt.Sprintf("defined OpsRequestType %s is not supported, supported types for Oracle are %s", req.Spec.Type, strings.Join(opsapi.OracleOpsRequestTypeNames(), ", ")))
 	}
 
-	_, err := w.hasDatabaseRef(req)
+	db, err := w.hasDatabaseRef(req)
 	if err != nil {
 		return field.Invalid(field.NewPath("spec").Child("databaseRef"), req.Name, err.Error())
 	}
@@ -149,6 +165,12 @@ func (w *OracleOpsRequestCustomWebhook) validateCreateOrUpdate(req *opsapi.Oracl
 		}
 	case opsapi.OracleOpsRequestTypeRestart:
 
+	case opsapi.OracleOpsRequestTypeHorizontalScaling:
+		if err := validateOracleHorizontalScalingOpsRequest(req, db); err != nil {
+			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("horizontalScaling"),
+				req.Name,
+				err.Error()))
+		}
 	}
 	if len(allErr) == 0 {
 		return nil
@@ -257,5 +279,21 @@ func (w *OracleOpsRequestCustomWebhook) validateOracleReconfigurationOpsRequest(
 		}
 	}
 
+	return nil
+}
+
+// validateOracleHorizontalScalingOpsRequest: only a DataGuard Oracle scales, by adding or removing physical
+// standbys; it keeps the primary and at least one standby.
+func validateOracleHorizontalScalingOpsRequest(req *opsapi.OracleOpsRequest, db *dbapi.Oracle) error {
+	hs := req.Spec.HorizontalScaling
+	if hs == nil || hs.Replicas == nil {
+		return errors.New("`spec.horizontalScaling.replicas` is required for HorizontalScaling")
+	}
+	if db.Spec.Mode != dbapi.OracleModeDataGuard {
+		return fmt.Errorf("horizontal scaling needs a DataGuard Oracle; %s/%s runs in %q mode", db.Namespace, db.Name, db.Spec.Mode)
+	}
+	if *hs.Replicas < 2 {
+		return fmt.Errorf("a DataGuard Oracle needs at least 2 replicas (one primary and one standby), got %d", *hs.Replicas)
+	}
 	return nil
 }
