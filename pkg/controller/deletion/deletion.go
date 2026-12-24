@@ -28,7 +28,9 @@ import (
 	kerr "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
@@ -49,6 +51,7 @@ var (
 	secretGVR        = core.SchemeGroupVersion.WithResource("secrets")
 	pvcGVR           = core.SchemeGroupVersion.WithResource("persistentvolumeclaims")
 	virtualSecretGVR = vsecretapi.SchemeGroupVersion.WithResource(vsecretapi.ResourceSecrets)
+	certificateGVR   = schema.GroupVersionResource{Group: "cert-manager.io", Version: "v1", Resource: "certificates"}
 )
 
 // OffshootSelectors is intentionally not part of this interface: its signature differs across
@@ -93,6 +96,9 @@ func virtualAuthSecretNames(db DBInterface) []string {
 //	Delete         -> delete PVCs (add owner reference), keep secrets.
 //	WipeOut        -> delete PVCs and unused kubedb-owned secrets.
 func Do(ctx context.Context, opts Options) error {
+	if err := reparentCertificateSecrets(ctx, opts); err != nil {
+		return errors.Wrap(err, "error in handing the certificate secrets over to their certificates")
+	}
 	policy := opts.DB.GetDeletionPolicy()
 	if policy == DeletionPolicyHalt || policy == DeletionPolicyDoNotTerminate {
 		return removeOwnerRefsFromOffshoots(ctx, opts)
@@ -206,4 +212,72 @@ func buildOwnerRef(opts Options) (*metav1.OwnerReference, error) {
 		return nil, fmt.Errorf("no registered GVK for %T", opts.DB)
 	}
 	return metav1.NewControllerRef(opts.DB, gvks[0]), nil
+}
+
+func reparentCertificateSecrets(ctx context.Context, opts Options) error {
+	ns := opts.DB.GetNamespace()
+	dbUID := opts.DB.GetUID()
+	certs, err := opts.DynamicClient.Resource(certificateGVR).Namespace(ns).List(ctx, metav1.ListOptions{
+		LabelSelector: labels.SelectorFromSet(opts.Selectors).String(),
+	})
+	if meta.IsNoMatchError(err) || kerr.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for i := range certs.Items {
+		cert := &certs.Items[i]
+		if cert.GetDeletionTimestamp() != nil || !hasOwner(cert.GetOwnerReferences(), dbUID) {
+			continue
+		}
+		secretName, _, err := unstructured.NestedString(cert.Object, "spec", "secretName")
+		if err != nil || secretName == "" {
+			continue
+		}
+		secret, err := opts.DynamicClient.Resource(secretGVR).Namespace(ns).Get(ctx, secretName, metav1.GetOptions{})
+		if kerr.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		refs, changed := certificateSecretOwners(secret.GetOwnerReferences(), dbUID, cert)
+		if !changed {
+			continue
+		}
+		secret.SetOwnerReferences(refs)
+		if _, err := opts.DynamicClient.Resource(secretGVR).Namespace(ns).Update(ctx, secret, metav1.UpdateOptions{}); err != nil && !kerr.IsNotFound(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+func certificateSecretOwners(refs []metav1.OwnerReference, dbUID types.UID, cert *unstructured.Unstructured) ([]metav1.OwnerReference, bool) {
+	if !hasOwner(refs, dbUID) {
+		return refs, false
+	}
+	out := make([]metav1.OwnerReference, 0, len(refs))
+	for _, ref := range refs {
+		if ref.UID != dbUID && ref.UID != cert.GetUID() {
+			out = append(out, ref)
+		}
+	}
+	out = append(out, metav1.OwnerReference{
+		APIVersion: cert.GetAPIVersion(),
+		Kind:       cert.GetKind(),
+		Name:       cert.GetName(),
+		UID:        cert.GetUID(),
+	})
+	return out, true
+}
+
+func hasOwner(refs []metav1.OwnerReference, uid types.UID) bool {
+	for _, ref := range refs {
+		if ref.UID == uid {
+			return true
+		}
+	}
+	return false
 }
