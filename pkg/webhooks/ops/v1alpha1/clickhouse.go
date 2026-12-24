@@ -350,8 +350,8 @@ func (rv *ClickHouseOpsRequestCustomWebhook) validateClickHouseHorizontalScaling
 			return fmt.Errorf("clickHouseKeeper: %w", err)
 		}
 		target := *horizontalScalingSpec.ClickHouseKeeper
-		if target <= 0 {
-			return errors.New("`spec.horizontalScaling.clickHouseKeeper` must be greater than 0")
+		if target < olddbapi.ClickHouseKeeperMinReplicas {
+			return fmt.Errorf("`spec.horizontalScaling.clickHouseKeeper` must be at least %d, got %d", olddbapi.ClickHouseKeeperMinReplicas, target)
 		}
 		// Only meaningful before the request starts: once it succeeds the database
 		// really does have the requested replica count, and re-validating would

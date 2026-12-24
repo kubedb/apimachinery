@@ -21,7 +21,9 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
+	"time"
 	"unsafe"
 
 	catalog "kubedb.dev/apimachinery/apis/catalog/v1alpha1"
@@ -126,6 +128,7 @@ func (w *OracleCustomWebhook) ValidateUpdate(ctx context.Context, old, newObj ru
 	oraLog.Info("validate update", "name", db.Name)
 
 	allErr := w.ValidateCreateOrUpdate(db)
+	allErr = append(allErr, oracleValidateArchiverImmutability(olddb, db)...)
 	if len(allErr) == 0 {
 		return nil, nil
 	}
@@ -177,16 +180,16 @@ func (w *OracleCustomWebhook) ValidateCreateOrUpdate(db *olddbapi.Oracle) field.
 	}
 
 	if db.IsStandalone() {
-		if ptr.Deref(db.Spec.Replicas, 0) != 1 {
+		if replicas := ptr.Deref(db.Spec.Replicas, 0); replicas != 1 {
 			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("replicas"),
-				db.Name,
-				"number of replicas for standalone must be one "))
+				replicas,
+				"a Standalone Oracle must have exactly 1 replica"))
 		}
 	} else if db.IsDataGuardEnabled() {
-		if ptr.Deref(db.Spec.Replicas, 0) <= 1 {
+		if replicas := ptr.Deref(db.Spec.Replicas, 0); replicas < 2 {
 			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("replicas"),
-				db.Name,
-				"number of replicas for DataGuard mode must be at least 2"))
+				replicas,
+				"a DataGuard Oracle needs at least 2 replicas: one primary and at least one standby"))
 		}
 	}
 
@@ -274,6 +277,7 @@ func (w *OracleCustomWebhook) ValidateCreateOrUpdate(db *olddbapi.Oracle) field.
 	if err := amv.ValidateGitInitRootPath((*dbapi.InitSpec)(unsafe.Pointer(db.Spec.Init)), oracleReservedVolumesMountPaths); err != nil {
 		allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("init"), db.Name, err.Error()))
 	}
+	allErr = append(allErr, oracleValidateArchiver(db)...)
 	if len(allErr) == 0 {
 		return nil
 	}
@@ -411,4 +415,52 @@ func (w *OracleCustomWebhook) validateEnvsForAllContainers(oracle *olddbapi.Orac
 		}
 	}
 	return err
+}
+
+// oracleValidateArchiver checks what a restore from an OracleArchiver needs
+// before the database is created, so it fails at admission and not in the
+// restore job.
+func oracleValidateArchiver(db *olddbapi.Oracle) field.ErrorList {
+	var errs field.ErrorList
+	spec := field.NewPath("spec")
+
+	ini := db.Spec.Init
+	if ini == nil || ini.Archiver == nil {
+		return errs
+	}
+	a := ini.Archiver
+	if a.RecoveryTimestamp.IsZero() {
+		errs = append(errs, field.Required(spec.Child("init", "archiver", "recoveryTimestamp"), "recoveryTimestamp is required"))
+	} else if a.RecoveryTimestamp.After(time.Now()) {
+		errs = append(errs, field.Invalid(spec.Child("init", "archiver", "recoveryTimestamp"), a.RecoveryTimestamp.UTC().Format(time.RFC3339),
+			"recoveryTimestamp is in the future; no backup can cover it yet"))
+	}
+	if a.FullDBRepository == nil || a.FullDBRepository.Name == "" {
+		errs = append(errs, field.Required(spec.Child("init", "archiver", "fullDBRepository"), "fullDBRepository is required to restore an Oracle"))
+	}
+	if a.EncryptionSecret == nil || a.EncryptionSecret.Name == "" {
+		errs = append(errs, field.Required(spec.Child("init", "archiver", "encryptionSecret"), "encryptionSecret is required to read the encrypted backup"))
+	}
+	// A DataGuard Oracle is restored into its primary and its standbys are
+	// rebuilt from it, so there is nothing for replicationStrategy to choose;
+	// reject it instead of silently ignoring it.
+	if a.ReplicationStrategy != nil {
+		errs = append(errs, field.Forbidden(spec.Child("init", "archiver", "replicationStrategy"), "replicationStrategy is not supported for Oracle"))
+	}
+	return errs
+}
+
+func oracleValidateArchiverImmutability(oldDB, db *olddbapi.Oracle) field.ErrorList {
+	if oldDB.Spec.Init == nil || !oldDB.Spec.Init.Initialized {
+		return nil
+	}
+	var newArchiver *olddbapi.ArchiverRecovery
+	if db.Spec.Init != nil {
+		newArchiver = db.Spec.Init.Archiver
+	}
+	if !reflect.DeepEqual(oldDB.Spec.Init.Archiver, newArchiver) {
+		return field.ErrorList{field.Forbidden(field.NewPath("spec", "init", "archiver"),
+			"init.archiver cannot be changed after the database was initialized")}
+	}
+	return nil
 }
