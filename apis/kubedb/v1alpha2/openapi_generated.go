@@ -35291,6 +35291,13 @@ func schema_apimachinery_apis_kubedb_v1alpha2_ClickHouseSpec(ref common.Referenc
 							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1alpha2.ClickHouseTLSConfig"),
 						},
 					},
+					"requireSSL": {
+						SchemaProps: spec.SchemaProps{
+							Description: "RequireSSL makes the ClickHouse accept only encrypted connections: its plain ports (native TCP 9000, HTTP 8123, the MySQL and PostgreSQL protocol ports and the interserver HTTP port) are closed, and clients connect to the secure native port 9440 or the HTTPS port 8443. Replicas fetch parts from each other over interserver HTTPS. Needs spec.tls with an issuerRef. Change it with a ReconfigureTLS OpsRequest.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
 					"serviceTemplates": {
 						SchemaProps: spec.SchemaProps{
 							Description: "ServiceTemplates is an optional configuration for services used to expose database",

@@ -157,7 +157,7 @@ func (rv *ClickHouseOpsRequestCustomWebhook) validateCreateOrUpdate(req *opsapi.
 				err.Error()))
 		}
 	case opsapi.ClickHouseOpsRequestTypeReconfigureTLS:
-		if err := rv.validateClickHouseReconfigurationTLSOpsRequest(req); err != nil {
+		if err := rv.validateClickHouseReconfigurationTLSOpsRequest(db, req); err != nil {
 			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("tls"),
 				req.Name,
 				err.Error()))
@@ -392,7 +392,7 @@ func (rv *ClickHouseOpsRequestCustomWebhook) validateClickHouseReconfigurationOp
 	return nil
 }
 
-func (rv *ClickHouseOpsRequestCustomWebhook) validateClickHouseReconfigurationTLSOpsRequest(req *opsapi.ClickHouseOpsRequest) error {
+func (rv *ClickHouseOpsRequestCustomWebhook) validateClickHouseReconfigurationTLSOpsRequest(db *olddbapi.ClickHouse, req *opsapi.ClickHouseOpsRequest) error {
 	TLSSpec := req.Spec.TLS
 	if TLSSpec == nil {
 		return errors.New("spec.TLS nil not supported in ReconfigureTLS type")
@@ -405,7 +405,8 @@ func (rv *ClickHouseOpsRequestCustomWebhook) validateClickHouseReconfigurationTL
 	if req.Spec.TLS.RotateCertificates {
 		configCount++
 	}
-	if req.Spec.TLS.IssuerRef != nil || req.Spec.TLS.Certificates != nil {
+	// requireSSL may come alone or with the issuer and certificates that turn TLS on, as for MariaDB and MySQL
+	if req.Spec.TLS.IssuerRef != nil || req.Spec.TLS.Certificates != nil || req.Spec.TLS.RequireSSL != nil {
 		configCount++
 	}
 
@@ -415,6 +416,16 @@ func (rv *ClickHouseOpsRequestCustomWebhook) validateClickHouseReconfigurationTL
 
 	if configCount > 1 {
 		return errors.New("more than 1 field have assigned to spec.reconfigureTLS but at a time one is allowed to run one operation")
+	}
+
+	if req.Spec.TLS.RequireSSL != nil && *req.Spec.TLS.RequireSSL {
+		// the plain ports close only on a ClickHouse that serves TLS, now or with this request
+		if !db.IsServerTLSEnabled() && req.Spec.TLS.IssuerRef == nil {
+			return errors.New("requireSSL needs TLS: the ClickHouse has no spec.tls.issuerRef and the request sets none")
+		}
+		if db.IsDCDRDistributed() {
+			return errors.New("requireSSL is not supported on a DC-DR ClickHouse")
+		}
 	}
 	return nil
 }
