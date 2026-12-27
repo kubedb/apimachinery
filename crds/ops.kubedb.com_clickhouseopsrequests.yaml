@@ -247,6 +247,8 @@ spec:
                     x-kubernetes-map-type: atomic
                   remove:
                     type: boolean
+                  requireSSL:
+                    type: boolean
                   rotateCertificates:
                     type: boolean
                   sslVerificationMode:

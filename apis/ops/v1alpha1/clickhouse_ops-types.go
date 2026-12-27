@@ -110,6 +110,11 @@ type ClickHouseTLSSpec struct {
 	SSLVerificationMode olddbapi.SSLVerificationMode `json:"sslVerificationMode,omitempty"`
 	// TLSSpec holds the TLS certificate and key configuration.
 	TLSSpec `json:",inline,omitempty"`
+
+	// RequireSSL sets spec.requireSSL of the ClickHouse: true closes its plain ports, false opens them again.
+	// Removing TLS sets it to false.
+	// +optional
+	RequireSSL *bool `json:"requireSSL,omitempty"`
 }
 
 // ClickHouseVerticalScalingSpec contains the vertical scaling information of a clickhouse cluster

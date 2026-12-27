@@ -108,6 +108,13 @@ type ClickHouseSpec struct {
 	// +optional
 	TLS *ClickHouseTLSConfig `json:"tls,omitempty"`
 
+	// RequireSSL makes the ClickHouse accept only encrypted connections: its plain ports (native TCP 9000,
+	// HTTP 8123, the MySQL and PostgreSQL protocol ports and the interserver HTTP port) are closed, and clients
+	// connect to the secure native port 9440 or the HTTPS port 8443. Replicas fetch parts from each other
+	// over interserver HTTPS. Needs spec.tls with an issuerRef. Change it with a ReconfigureTLS OpsRequest.
+	// +optional
+	RequireSSL bool `json:"requireSSL,omitempty"`
+
 	// ServiceTemplates is an optional configuration for services used to expose database
 	// +optional
 	ServiceTemplates []NamedServiceTemplateSpec `json:"serviceTemplates,omitempty"`

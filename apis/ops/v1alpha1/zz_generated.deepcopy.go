@@ -647,6 +647,11 @@ func (in *ClickHouseOpsRequestSpec) DeepCopy() *ClickHouseOpsRequestSpec {
 func (in *ClickHouseTLSSpec) DeepCopyInto(out *ClickHouseTLSSpec) {
 	*out = *in
 	in.TLSSpec.DeepCopyInto(&out.TLSSpec)
+	if in.RequireSSL != nil {
+		in, out := &in.RequireSSL, &out.RequireSSL
+		*out = new(bool)
+		**out = **in
+	}
 	return
 }
 
