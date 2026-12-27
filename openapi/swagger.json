@@ -28415,6 +28415,34 @@
         }
       }
     },
+    "dev.kubedb.apimachinery.apis.kubedb.v1.RestoreScratch": {
+      "description": "RestoreScratch describes the temporary volume used to combine an incremental backup chain. The volume exists only while the restore runs.",
+      "type": "object",
+      "properties": {
+        "accessModes": {
+          "description": "AccessModes of the temporary volume. Defaults to ReadWriteOnce.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "default": "",
+            "enum": [
+              "ReadOnlyMany",
+              "ReadWriteMany",
+              "ReadWriteOnce",
+              "ReadWriteOncePod"
+            ]
+          }
+        },
+        "size": {
+          "description": "Size of the temporary volume. When unset, the sum of the sizes of the backups in the chain plus a safety margin is used.",
+          "$ref": "#/definitions/io.k8s.apimachinery.pkg.api.resource.Quantity"
+        },
+        "storageClassName": {
+          "description": "StorageClassName of the temporary volume. The cluster default is used when unset.",
+          "type": "string"
+        }
+      }
+    },
     "dev.kubedb.apimachinery.apis.kubedb.v1alpha2.Age": {
       "type": "object",
       "properties": {
@@ -28523,6 +28551,10 @@
         },
         "replicationStrategy": {
           "type": "string"
+        },
+        "restoreScratch": {
+          "description": "RestoreScratch asks for a separate temporary volume that holds the backups of an incremental backup chain while they are combined. Only the combined data directory is written to the database volume, so that volume needs no extra room for the chain. When unset, the chain is restored on the database volume itself. Only PostgreSQL uses it, and only when the restore point is an incremental backup.",
+          "$ref": "#/definitions/dev.kubedb.apimachinery.apis.kubedb.v1alpha2.RestoreScratch"
         }
       }
     },
@@ -31344,6 +31376,34 @@
         }
       }
     },
+    "dev.kubedb.apimachinery.apis.kubedb.v1alpha2.RestoreScratch": {
+      "description": "RestoreScratch describes the temporary volume used to combine an incremental backup chain. The volume exists only while the restore runs.",
+      "type": "object",
+      "properties": {
+        "accessModes": {
+          "description": "AccessModes of the temporary volume. Defaults to ReadWriteOnce.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "default": "",
+            "enum": [
+              "ReadOnlyMany",
+              "ReadWriteMany",
+              "ReadWriteOnce",
+              "ReadWriteOncePod"
+            ]
+          }
+        },
+        "size": {
+          "description": "Size of the temporary volume. When unset, the sum of the sizes of the backups in the chain plus a safety margin is used.",
+          "$ref": "#/definitions/io.k8s.apimachinery.pkg.api.resource.Quantity"
+        },
+        "storageClassName": {
+          "description": "StorageClassName of the temporary volume. The cluster default is used when unset.",
+          "type": "string"
+        }
+      }
+    },
     "dev.kubedb.apimachinery.apis.kubedb.v1alpha2.ScriptSourceSpec": {
       "type": "object",
       "properties": {
@@ -32641,6 +32701,10 @@
         },
         "replicationStrategy": {
           "type": "string"
+        },
+        "restoreScratch": {
+          "description": "RestoreScratch asks for a separate temporary volume that holds the backups of an incremental backup chain while they are combined. Only the combined data directory is written to the database volume, so that volume needs no extra room for the chain. When unset, the chain is restored on the database volume itself. Only PostgreSQL uses it, and only when the restore point is an incremental backup.",
+          "$ref": "#/definitions/dev.kubedb.apimachinery.apis.kubedb.v1.RestoreScratch"
         },
         "retainPV": {
           "description": "RetainPV decides whether the pre-restore data PersistentVolumes survive a *successful* restore. Either way they are forced to Retain for the duration, so a failure after the wipe can be undone.\n\nWhen true (the default), released volumes keep Retain and are named in an ArchiverRestoreManualCleanupRequired condition; deleting them stays an operator action. When false, they are deleted once the request succeeds.",
