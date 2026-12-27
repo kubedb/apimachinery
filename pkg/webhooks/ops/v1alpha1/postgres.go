@@ -154,7 +154,7 @@ func (w *PostgresOpsRequestCustomWebhook) validateCreateOrUpdate(req *opsapi.Pos
 				err.Error()))
 		}
 	case opsapi.PostgresOpsRequestTypeHorizontalScaling:
-		if err := w.validatePostgresHorizontalScalingOpsRequest(req); err != nil {
+		if err := w.validatePostgresHorizontalScalingOpsRequest(db, req); err != nil {
 			allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("horizontalScaling"),
 				req.Name,
 				err.Error()))
@@ -283,7 +283,7 @@ func (w *PostgresOpsRequestCustomWebhook) validatePostgresVerticalScalingOpsRequ
 	return nil
 }
 
-func (w *PostgresOpsRequestCustomWebhook) validatePostgresHorizontalScalingOpsRequest(req *opsapi.PostgresOpsRequest) error {
+func (w *PostgresOpsRequestCustomWebhook) validatePostgresHorizontalScalingOpsRequest(db *dbapi.Postgres, req *opsapi.PostgresOpsRequest) error {
 	horizontalScalingSpec := req.Spec.HorizontalScaling
 	if horizontalScalingSpec == nil {
 		return errors.New("`spec.horizontalScaling` nil not supported in HorizontalScaling type")
@@ -316,6 +316,13 @@ func (w *PostgresOpsRequestCustomWebhook) validatePostgresHorizontalScalingOpsRe
 	}
 	if horizontalScalingSpec.Replicas != nil && *horizontalScalingSpec.Replicas <= 0 {
 		return errors.New("`spec.horizontalScaling.Replicas` can't be less than or equal 0")
+	}
+	// A file keyring is local to one pod, so more than one replica cannot read the same
+	// principal key. The Postgres webhook rejects such a database; reject the scale up
+	// here as well, otherwise it is admitted and then halts the database.
+	if db != nil && db.Spec.TDE != nil && db.Spec.TDE.KeyProvider.File != nil &&
+		horizontalScalingSpec.Replicas != nil && *horizontalScalingSpec.Replicas > 1 {
+		return errors.New("`spec.horizontalScaling.replicas` cannot exceed 1: the database uses a file TDE key provider, which is only valid for a single replica; use a vault or kmip key provider")
 	}
 	if horizontalScalingSpec.ReadReplicas != nil {
 		for _, rrSpec := range horizontalScalingSpec.ReadReplicas {

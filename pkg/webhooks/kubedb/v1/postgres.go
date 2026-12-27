@@ -19,6 +19,9 @@ package v1
 import (
 	"context"
 	"fmt"
+	"path"
+	"slices"
+	"strings"
 
 	catalogapi "kubedb.dev/apimachinery/apis/catalog/v1alpha1"
 	"kubedb.dev/apimachinery/apis/kubedb"
@@ -355,6 +358,14 @@ func (wh *PostgresCustomWebhook) validateTDE(postgres *dbapi.Postgres, pgVersion
 		if tde.EncryptWAL {
 			return fmt.Errorf("spec.tde.encryptWAL requires a global vault or kmip provider, not a file keyring")
 		}
+		if err := validateTDEKeyringPath(kp.File.Path); err != nil {
+			return err
+		}
+		// A physical backup does not carry the keyring (it lives outside PGDATA), so a
+		// restored database would come up unable to read its own data.
+		if postgres.Spec.Archiver != nil {
+			return fmt.Errorf("spec.archiver is not supported with spec.tde.keyProvider.file: physical backups do not include the keyring file; use a vault or kmip key provider")
+		}
 	}
 	// WAL encryption requires a global provider.
 	if tde.EncryptWAL && kp.Vault == nil && kp.KMIP == nil {
@@ -365,6 +376,18 @@ func (wh *PostgresCustomWebhook) validateTDE(postgres *dbapi.Postgres, pgVersion
 	case "", "aes_128", "aes_256":
 	default:
 		return fmt.Errorf("spec.tde.cipher %q invalid, supported values are aes_128 and aes_256", tde.Cipher)
+	}
+	// The pg_tde release in the image may honour fewer ciphers than the API names;
+	// pg_tde 2.1 creates 128-bit keys whatever is requested, so accepting aes_256
+	// would leave the data under a weaker key than the spec claims.
+	if ciphers := pgVersion.Spec.TDE.Ciphers; len(ciphers) > 0 {
+		cipher := tde.Cipher
+		if cipher == "" {
+			cipher = "aes_128"
+		}
+		if !slices.Contains(ciphers, cipher) {
+			return fmt.Errorf("spec.tde.cipher %q is not supported by PostgresVersion %q, supported values are %s", cipher, pgVersion.Name, strings.Join(ciphers, ", "))
+		}
 	}
 	return nil
 }
@@ -742,6 +765,24 @@ func validatePostgresInlineConfig(inline map[string]string) error {
 			return fmt.Errorf("invalid configuration source %q found in spec.configuration.inline; only %q and %q are allowed",
 				key, kubedb.PostgresCustomConfigFile, kubedb.PostgresCustomHBAFile)
 		}
+	}
+	return nil
+}
+
+// validateTDEKeyringPath checks the file key provider's path. It must be a clean
+// absolute path on the persistent volume, but outside PGDATA: pg_tde keeps the
+// keyring there so it survives a pod restart, and a keyring inside PGDATA would be
+// removed or overwritten with the data directory.
+func validateTDEKeyringPath(p string) error {
+	const volume = "/var/pv/"
+	if !path.IsAbs(p) || path.Clean(p) != p {
+		return fmt.Errorf("spec.tde.keyProvider.file.path %q must be a clean absolute path", p)
+	}
+	if !strings.HasPrefix(p, volume) || strings.HasSuffix(p, "/") {
+		return fmt.Errorf("spec.tde.keyProvider.file.path %q must be a file under %s so it persists across restarts", p, volume)
+	}
+	if p == "/var/pv/data" || strings.HasPrefix(p, "/var/pv/data/") {
+		return fmt.Errorf("spec.tde.keyProvider.file.path %q must not be inside the data directory /var/pv/data", p)
 	}
 	return nil
 }

@@ -129,6 +129,12 @@ type PostgresVersionTDE struct {
 	// +optional
 	// +kubebuilder:default="pg_tde"
 	ExtensionName string `json:"extensionName,omitempty"`
+	// Ciphers lists the spec.tde.cipher values the bundled pg_tde release honours, for
+	// example ["aes_128"] for pg_tde 2.1, which has no 256-bit support. An empty list
+	// means every cipher the Postgres API knows (aes_128 and aes_256) is accepted.
+	// +optional
+	// +listType=set
+	Ciphers []string `json:"ciphers,omitempty"`
 }
 
 // PostgresVersionInitContainer is the Postgres init container image

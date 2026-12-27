@@ -41299,6 +41299,26 @@ func schema_apimachinery_apis_catalog_v1alpha1_PostgresVersionTDE(ref common.Ref
 							Format:      "",
 						},
 					},
+					"ciphers": {
+						VendorExtensible: spec.VendorExtensible{
+							Extensions: spec.Extensions{
+								"x-kubernetes-list-type": "set",
+							},
+						},
+						SchemaProps: spec.SchemaProps{
+							Description: "Ciphers lists the spec.tde.cipher values the bundled pg_tde release honours, for example [\"aes_128\"] for pg_tde 2.1, which has no 256-bit support. An empty list means every cipher the Postgres API knows (aes_128 and aes_256) is accepted.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
+									},
+								},
+							},
+						},
+					},
 				},
 				Required: []string{"supported"},
 			},
