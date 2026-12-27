@@ -92,12 +92,21 @@ func virtualAuthSecretNames(db DBInterface) []string {
 //	                  but if it's bypassed or down, this still keeps PVCs/secrets.
 //	Delete         -> delete PVCs (add owner reference), keep secrets.
 //	WipeOut        -> delete PVCs and unused kubedb-owned secrets.
+//
+// Every other Secret of the DB, e.g. the TLS certificate and config Secrets, follows the same
+// policy: kept on Halt, DoNotTerminate and Delete, deleted on WipeOut (see syncSecrets).
 func Do(ctx context.Context, opts Options) error {
+	var err error
 	policy := opts.DB.GetDeletionPolicy()
 	if policy == DeletionPolicyHalt || policy == DeletionPolicyDoNotTerminate {
-		return removeOwnerRefsFromOffshoots(ctx, opts)
+		err = removeOwnerRefsFromOffshoots(ctx, opts)
+	} else {
+		err = ensureOwnerRefsOnOffshoots(ctx, opts)
 	}
-	return ensureOwnerRefsOnOffshoots(ctx, opts)
+	if err != nil {
+		return err
+	}
+	return errors.Wrap(syncSecrets(ctx, opts), "error in syncing the owner references of the db secrets")
 }
 
 func removeOwnerRefsFromOffshoots(ctx context.Context, opts Options) error {
