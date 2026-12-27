@@ -217,6 +217,10 @@ func buildOwnerRef(opts Options) (*metav1.OwnerReference, error) {
 func reparentCertificateSecrets(ctx context.Context, opts Options) error {
 	ns := opts.DB.GetNamespace()
 	dbUID := opts.DB.GetUID()
+	kept := sets.New[string]()
+	if opts.DB.GetDeletionPolicy() != DeletionPolicyWipeOut {
+		kept.Insert(opts.DB.GetPersistentSecrets()...)
+	}
 	certs, err := opts.DynamicClient.Resource(certificateGVR).Namespace(ns).List(ctx, metav1.ListOptions{
 		LabelSelector: labels.SelectorFromSet(opts.Selectors).String(),
 	})
@@ -232,7 +236,7 @@ func reparentCertificateSecrets(ctx context.Context, opts Options) error {
 			continue
 		}
 		secretName, _, err := unstructured.NestedString(cert.Object, "spec", "secretName")
-		if err != nil || secretName == "" {
+		if err != nil || secretName == "" || kept.Has(secretName) {
 			continue
 		}
 		secret, err := opts.DynamicClient.Resource(secretGVR).Namespace(ns).Get(ctx, secretName, metav1.GetOptions{})
