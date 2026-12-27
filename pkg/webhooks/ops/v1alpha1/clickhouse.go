@@ -405,8 +405,8 @@ func (rv *ClickHouseOpsRequestCustomWebhook) validateClickHouseReconfigurationTL
 	if req.Spec.TLS.RotateCertificates {
 		configCount++
 	}
-	// requireSSL may come alone or with the issuer and certificates that turn TLS on, as for MariaDB and MySQL
-	if req.Spec.TLS.IssuerRef != nil || req.Spec.TLS.Certificates != nil || req.Spec.TLS.RequireSSL != nil {
+	// requireSSL and sslVerificationMode may come alone or with the issuer and certificates that turn TLS on, as for MariaDB and MySQL
+	if req.Spec.TLS.IssuerRef != nil || req.Spec.TLS.Certificates != nil || req.Spec.TLS.RequireSSL != nil || req.Spec.TLS.SSLVerificationMode != "" {
 		configCount++
 	}
 
@@ -416,6 +416,18 @@ func (rv *ClickHouseOpsRequestCustomWebhook) validateClickHouseReconfigurationTL
 
 	if configCount > 1 {
 		return errors.New("more than 1 field have assigned to spec.reconfigureTLS but at a time one is allowed to run one operation")
+	}
+
+	if !db.IsServerTLSEnabled() && req.Spec.TLS.IssuerRef == nil {
+		// without TLS there are no certificates and no TLS ports to configure
+		switch {
+		case req.Spec.TLS.RotateCertificates:
+			return errors.New("rotateCertificates needs TLS: the ClickHouse has no spec.tls.issuerRef")
+		case req.Spec.TLS.Certificates != nil:
+			return errors.New("certificates need TLS: the ClickHouse has no spec.tls.issuerRef and the request sets none")
+		case req.Spec.TLS.SSLVerificationMode != "":
+			return errors.New("sslVerificationMode needs TLS: the ClickHouse has no spec.tls.issuerRef and the request sets none")
+		}
 	}
 
 	if req.Spec.TLS.RequireSSL != nil && *req.Spec.TLS.RequireSSL {
