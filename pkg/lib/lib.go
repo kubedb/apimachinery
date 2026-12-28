@@ -27,6 +27,7 @@ import (
 	cm_cs "github.com/cert-manager/cert-manager/pkg/client/clientset/versioned/typed/certmanager/v1"
 	"gomodules.xyz/pointer"
 	core "k8s.io/api/core/v1"
+	kerr "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -69,6 +70,92 @@ func AddOwnerReferenceToSecret(kc kubernetes.Interface, gvk schema.GroupVersionK
 	}, metav1.PatchOptions{})
 
 	return err
+}
+
+// AddOwnerReferencesToCertSecret does what AddOwnerReferenceToSecret does for the Secret of a
+// cert-manager Certificate of the DB, and also adds that Certificate as a non-controller owner
+// of the Secret.
+//
+// The DB owns both the Certificate and its Secret. When the DB is deleted, the garbage collector
+// deletes them in parallel; if the Secret goes first, cert-manager issues it again for the
+// Certificate that still exists, with no owner reference, and the new Secret is left behind.
+// With the Certificate as a second owner the garbage collector keeps the Secret until the
+// Certificate is gone. Adding it when the Secret is adopted, instead of only in the deletion
+// path, also covers a DB that is deleted without the operator's deletion step, e.g. while the
+// operator is down or after its finalizer was removed by hand.
+//
+// On Halt, DoNotTerminate and Delete the deletion step removes this owner reference together
+// with the DB's, so the Secret is kept.
+//
+// The Certificate is the one named in the Secret's cert-manager.io/certificate-name annotation,
+// and only if its spec.secretName is this Secret and the DB is its controller. Without such a
+// Certificate only the DB owner is added. An existing owner reference to the Certificate is left
+// as it is. A reference to an older Certificate of the same name that no longer exists is not
+// removed here: the garbage collector drops dangling owner references of an object that still
+// has a live owner.
+func AddOwnerReferencesToCertSecret(kc kubernetes.Interface, certGetter cm_cs.CertificatesGetter, gvk schema.GroupVersionKind, db LabeledObject, secret metav1.ObjectMeta) error {
+	dbRef := metav1.NewControllerRef(db, gvk)
+
+	var certRef *metav1.OwnerReference
+	if db.GetDeletionTimestamp() == nil {
+		var err error
+		certRef, err = certificateOwnerRefForSecret(kc, certGetter, db, secret)
+		if err != nil {
+			return err
+		}
+	}
+
+	_, _, err := core_util.CreateOrPatchSecret(context.TODO(), kc, secret, func(in *core.Secret) *core.Secret {
+		in.Labels = meta.OverwriteKeys(in.Labels, db.OffshootLabels())
+		core_util.EnsureOwnerReference(in, dbRef)
+		if certRef != nil {
+			if owned, _ := core_util.IsOwnedBy(in, &metav1.ObjectMeta{UID: certRef.UID}); !owned {
+				core_util.EnsureOwnerReference(in, certRef)
+			}
+		}
+
+		return in
+	}, metav1.PatchOptions{})
+
+	return err
+}
+
+// certificateOwnerRefForSecret returns a non-controller owner reference to the Certificate whose
+// Secret this is, or nil if there is no such Certificate controlled by the DB.
+func certificateOwnerRefForSecret(kc kubernetes.Interface, certGetter cm_cs.CertificatesGetter, db metav1.Object, secret metav1.ObjectMeta) (*metav1.OwnerReference, error) {
+	s, err := kc.CoreV1().Secrets(secret.Namespace).Get(context.TODO(), secret.Name, metav1.GetOptions{})
+	if kerr.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	certName := s.Annotations[cm_api.CertificateNameKey]
+	if certName == "" {
+		return nil, nil
+	}
+
+	cert, err := certGetter.Certificates(secret.Namespace).Get(context.TODO(), certName, metav1.GetOptions{})
+	if kerr.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if cert.Spec.SecretName != secret.Name || cert.DeletionTimestamp != nil {
+		return nil, nil
+	}
+	if ctrl := metav1.GetControllerOfNoCopy(cert); ctrl == nil || ctrl.UID != db.GetUID() {
+		return nil, nil
+	}
+
+	return &metav1.OwnerReference{
+		APIVersion: cm_api.SchemeGroupVersion.String(),
+		Kind:       cm_api.CertificateKind,
+		Name:       cert.Name,
+		UID:        cert.UID,
+		Controller: pointer.BoolP(false),
+	}, nil
 }
 
 func IsCertificateConditionTrue(conditions []cm_api.CertificateCondition, condType cm_api.CertificateConditionType) bool {
