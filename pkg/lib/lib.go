@@ -18,6 +18,7 @@ package lib
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"kubedb.dev/apimachinery/apis/kubedb"
@@ -32,6 +33,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
@@ -157,6 +159,49 @@ func certificateOwnerRefForSecret(kc kubernetes.Interface, certGetter cm_cs.Cert
 		UID:        cert.UID,
 		Controller: pointer.BoolP(false),
 	}, nil
+}
+
+// RemoveCertificateOwnerReferencesFromSecrets removes the non-controller owner references to
+// cert-manager Certificates, as added by AddOwnerReferencesToCertSecret, from the named Secrets.
+// An operator that keeps certificate Secrets when the DB is deleted calls it besides removing the
+// DB owner, as the garbage collector would otherwise delete the Secrets with their Certificates.
+// Each Secret is patched by owner UID, so other owner references are left alone. Secrets that
+// are not found are skipped.
+func RemoveCertificateOwnerReferencesFromSecrets(ctx context.Context, kc kubernetes.Interface, namespace string, names []string) error {
+	for _, name := range names {
+		s, err := kc.CoreV1().Secrets(namespace).Get(ctx, name, metav1.GetOptions{})
+		if kerr.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+
+		var refs []map[string]any
+		for _, r := range s.OwnerReferences {
+			if isCertificateOwnerRef(r) && (r.Controller == nil || !*r.Controller) {
+				refs = append(refs, map[string]any{"$patch": "delete", "uid": r.UID})
+			}
+		}
+		if len(refs) == 0 {
+			continue
+		}
+
+		patch, err := json.Marshal(map[string]any{"metadata": map[string]any{"ownerReferences": refs}})
+		if err != nil {
+			return err
+		}
+		_, err = kc.CoreV1().Secrets(namespace).Patch(ctx, name, types.StrategicMergePatchType, patch, metav1.PatchOptions{})
+		if err != nil && !kerr.IsNotFound(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+func isCertificateOwnerRef(r metav1.OwnerReference) bool {
+	gv, err := schema.ParseGroupVersion(r.APIVersion)
+	return err == nil && gv.Group == cm_api.SchemeGroupVersion.Group && r.Kind == cm_api.CertificateKind
 }
 
 func IsCertificateConditionTrue(conditions []cm_api.CertificateCondition, condType cm_api.CertificateConditionType) bool {
