@@ -19,6 +19,7 @@ package v1alpha2
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"kubedb.dev/apimachinery/apis/kubedb"
 
@@ -40,6 +41,10 @@ const (
 	MilvusDCDRAcceptFailoverDataLossAnnotation = "dr.kubedb.com/accept-failover-data-loss"
 	MilvusDCDRAcceptRebuildDataLossAnnotation  = "dr.kubedb.com/accept-rebuild-data-loss"
 	MilvusDCDRRebuildHoldAnnotation            = "dr.kubedb.com/rebuild-hold"
+	// MilvusDCDRSwitchoverMaxLagSecondsAnnotation is the largest lag, in seconds, the target of a
+	// switchover may have after the active data center is quiesced for the handoff to go ahead.
+	// Default 0.
+	MilvusDCDRSwitchoverMaxLagSecondsAnnotation = "dr.kubedb.com/switchover-max-lag-seconds"
 	// MilvusDCDRStoppedDCAnnotation lists data centers whose Milvus PetSets the operator keeps at zero
 	// replicas (comma separated).
 	MilvusDCDRStoppedDCAnnotation = "dr.kubedb.com/stopped-dc"
@@ -53,11 +58,30 @@ const (
 	MilvusDCDRReplicationUser = "kubedb_cdc"
 	// MilvusDCDRDefaultMaxFailoverLagSeconds is the default of MaxFailoverLagSeconds.
 	MilvusDCDRDefaultMaxFailoverLagSeconds = int64(30)
+	// MilvusDCDRDefaultSwitchoverTimeout is the default of the switchover-timeout annotation.
+	MilvusDCDRDefaultSwitchoverTimeout = 10 * time.Minute
 
 	// MilvusDCDRCDCContainerName is the CDC container of the per data center CDC pod.
 	MilvusDCDRCDCContainerName = "cdc"
 	// MilvusDCDRAgentContainerName is the fence agent sidecar of the per data center CDC pod.
 	MilvusDCDRAgentContainerName = "dcdr-agent"
+	// MilvusDCDRCoordinatorContainerName is the coordinator sidecar of the mixcoord (Distributed)
+	// or standalone pods of a data center: it fences, promotes and measures lag in that data center.
+	MilvusDCDRCoordinatorContainerName = "milvus-coordinator"
+	// MilvusDCDRStateConfigMapSuffix names the ConfigMap <db>-dcdr-state that the coordinator of a
+	// data center keeps its role, lag evidence and promotion record in, in that data center.
+	MilvusDCDRStateConfigMapSuffix = "dcdr-state"
+	// MilvusDCDRRoleChangedAtAnnotation is touched on the ServiceExports of a Milvus when the
+	// active data center changes, so KubeSlice re-reads them at once.
+	MilvusDCDRRoleChangedAtAnnotation = "dcdr.kubedb.com/role-changed-at"
+)
+
+// Environment of the coordinator sidecar, the same names as the other KubeDB DC-DR coordinators.
+const (
+	MilvusDCDREnvEnabled   = "DC_DR_ENABLED"
+	MilvusDCDREnvDCName    = "DC_NAME"
+	MilvusDCDREnvNamespace = "DC_DR_NAMESPACE"
+	MilvusDCDREnvMarker    = "DC_DR_MARKER"
 )
 
 // IsDCDR reports whether this Milvus is deployed for cross data center disaster recovery.
@@ -162,6 +186,29 @@ func (m *Milvus) DCDRServiceName(dc string) string {
 	return meta_util.NameWithSuffix(m.OffshootName(), dc)
 }
 
+// DCDRCertificateDNSNames are the names the server certificate of a DC-DR Milvus needs besides
+// those of a normal one: clients and CDC reach <db> and every <db>-<dc> over the slice. The data
+// centers cannot be changed, so the list never does either.
+func (m *Milvus) DCDRCertificateDNSNames() []string {
+	dcs := m.DCDRDataCenterNames()
+	services := make([]string, 0, 1+len(dcs))
+	services = append(services, m.ServiceName())
+	for _, dc := range dcs {
+		services = append(services, m.DCDRServiceName(dc))
+	}
+	names := make([]string, 0, 4*len(services))
+	for _, svc := range services {
+		name := svc + "." + m.Namespace + ".svc"
+		names = append(names, svc, name, name+".cluster.local", name+"."+kubedb.KubeSliceDomainSuffix)
+	}
+	return names
+}
+
+// DCDRMetricsServiceName is the export that reaches the metrics port of every pod of one data center.
+func (m *Milvus) DCDRMetricsServiceName(dc string) string {
+	return meta_util.NameWithSuffix(m.DCDRServiceName(dc), "metrics")
+}
+
 // DCDRServiceAddress is the cross cluster address of one data center's proxies.
 func (m *Milvus) DCDRServiceAddress(dc string) string {
 	return fmt.Sprintf("%s.%s.svc.%s:%d", m.DCDRServiceName(dc), m.Namespace, kubedb.KubeSliceDomainSuffix, kubedb.MilvusGrpcPort)
@@ -202,6 +249,26 @@ func (m *Milvus) DCDRMaxRebuildLossSeconds() int64 {
 		return *m.Spec.DisasterRecovery.MaxRebuildLossSeconds
 	}
 	return 0
+}
+
+// DCDRStateConfigMapName is the ConfigMap the coordinator of each data center records its state
+// in, in the Milvus namespace of that data center.
+func (m *Milvus) DCDRStateConfigMapName() string {
+	return meta_util.NameWithSuffix(m.OffshootName(), MilvusDCDRStateConfigMapSuffix)
+}
+
+// DCDRAcceptFailoverConfigMapName is the ConfigMap, in the marker namespace of the surviving data
+// center, whose presence lets its coordinator promote without evidence that it was caught up. The hub creates it
+// from the dr.kubedb.com/accept-failover-data-loss annotation; with the hub down a human creates it.
+func (m *Milvus) DCDRAcceptFailoverConfigMapName() string {
+	return fmt.Sprintf("accept-failover-%s-%s", m.Namespace, m.Name)
+}
+
+// DCDRSwitchoverAbortRequested reports whether a switchover abort is requested: the annotation is
+// matched by presence, whatever its value.
+func (m *Milvus) DCDRSwitchoverAbortRequested() bool {
+	_, ok := m.GetAnnotations()[MilvusDCDRSwitchoverAbortAnnotation]
+	return ok
 }
 
 // DCDRStopped reports whether the annotation (MilvusDCDRStoppedDCAnnotation or
