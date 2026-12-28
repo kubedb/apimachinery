@@ -77,9 +77,17 @@ func TestValidateDCDRRabbitMQ(t *testing.T) {
 	}
 
 	db, pp = dcdrRM()
+	db.Spec.EnableSSL = true
 	db.Spec.TLS = &kmapi.TLSConfig{}
 	if _, err := validateDCDRRabbitMQ(db, pp); err == nil {
-		t.Error("tls must be refused for now")
+		t.Error("tls without an issuerRef must be refused")
+	}
+
+	db, pp = dcdrRM()
+	db.Spec.EnableSSL = true
+	db.Spec.TLS = &kmapi.TLSConfig{IssuerRef: &core.TypedLocalObjectReference{APIGroup: ptr.To("cert-manager.io"), Kind: "Issuer", Name: "ca"}}
+	if _, err := validateDCDRRabbitMQ(db, pp); err != nil {
+		t.Errorf("tls with an issuerRef must be accepted: %v", err)
 	}
 
 	db, pp = dcdrRM()
