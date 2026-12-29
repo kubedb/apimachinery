@@ -1,21 +1,25 @@
 package google
 
 import (
+	"context"
 	"errors"
 	"net/url"
 	"strings"
 
+	"cloud.google.com/go/storage"
+	"google.golang.org/api/iterator"
+
 	"gomodules.xyz/stow"
-	storage "google.golang.org/api/storage/v1"
 )
 
 // A Location contains a client + the configurations used to create the client.
 type Location struct {
 	config stow.Config
-	client *storage.Service
+	client *storage.Client
 }
 
-func (l *Location) Service() *storage.Service {
+// Service returns the underlying Google Cloud Storage client.
+func (l *Location) Service() *storage.Client {
 	return l.client
 }
 
@@ -27,12 +31,9 @@ func (l *Location) Close() error {
 
 // CreateContainer creates a new container, in this case a bucket.
 func (l *Location) CreateContainer(containerName string) (stow.Container, error) {
-
 	projId, _ := l.config.Config(ConfigProjectId)
 	// Create a bucket.
-	_, err := l.client.Buckets.Insert(projId, &storage.Bucket{Name: containerName}).Do()
-	//res, err := l.client.Buckets.Insert(projId, &storage.Bucket{Name: containerName}).Do()
-	if err != nil {
+	if err := l.client.Bucket(containerName).Create(context.Background(), projId, nil); err != nil {
 		return nil, err
 	}
 
@@ -46,42 +47,35 @@ func (l *Location) CreateContainer(containerName string) (stow.Container, error)
 
 // Containers returns a slice of the Container interface, a cursor, and an error.
 func (l *Location) Containers(prefix string, cursor string, count int) ([]stow.Container, string, error) {
-
 	projId, _ := l.config.Config(ConfigProjectId)
 
-	// List all objects in a bucket using pagination
-	call := l.client.Buckets.List(projId).MaxResults(int64(count))
-
+	// List buckets using pagination
+	it := l.client.Buckets(context.Background(), projId)
 	if prefix != "" {
-		call.Prefix(prefix)
+		it.Prefix = prefix
 	}
 
-	if cursor != "" {
-		call = call.PageToken(cursor)
-	}
-
-	res, err := call.Do()
+	var buckets []*storage.BucketAttrs
+	next, err := iterator.NewPager(it, pageSize(count), cursor).NextPage(&buckets)
 	if err != nil {
 		return nil, "", err
 	}
-	containers := make([]stow.Container, len(res.Items))
 
-	for i, o := range res.Items {
+	containers := make([]stow.Container, len(buckets))
+	for i, b := range buckets {
 		containers[i] = &Container{
-			name:   o.Name,
+			name:   b.Name,
 			client: l.client,
 		}
 	}
 
-	return containers, res.NextPageToken, nil
+	return containers, next, nil
 }
 
 // Container retrieves a stow.Container based on its name which must be
 // exact.
 func (l *Location) Container(id string) (stow.Container, error) {
-
-	_, err := l.client.Buckets.Get(id).Do()
-	if err != nil {
+	if _, err := l.client.Bucket(id).Attrs(context.Background()); err != nil {
 		return nil, stow.ErrNotFound
 	}
 
@@ -95,24 +89,21 @@ func (l *Location) Container(id string) (stow.Container, error) {
 
 // RemoveContainer removes a container simply by name.
 func (l *Location) RemoveContainer(id string) error {
-
-	if err := l.client.Buckets.Delete(id).Do(); err != nil {
-		return err
-	}
-
-	return nil
+	return l.client.Bucket(id).Delete(context.Background())
 }
 
 // ItemByURL retrieves a stow.Item by parsing the URL, in this
 // case an item is an object.
 func (l *Location) ItemByURL(url *url.URL) (stow.Item, error) {
-
 	if url.Scheme != Kind {
 		return nil, errors.New("not valid google storage URL")
 	}
 
 	// /download/storage/v1/b/stowtesttoudhratik/o/a_first%2Fthe%20item
 	pieces := strings.SplitN(url.Path, "/", 8)
+	if len(pieces) < 8 {
+		return nil, stow.ErrNotFound
+	}
 
 	c, err := l.Container(pieces[5])
 	if err != nil {

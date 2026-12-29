@@ -1,15 +1,15 @@
 package google
 
 import (
+	"context"
 	"errors"
-	"net/http"
 	"net/url"
 	"strings"
 
-	"golang.org/x/net/context"
+	"cloud.google.com/go/storage"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
-	storage "google.golang.org/api/storage/v1"
+	"google.golang.org/api/option"
 
 	"gomodules.xyz/stow"
 )
@@ -70,32 +70,33 @@ func init() {
 	stow.Register(Kind, makefn, kindfn, validatefn)
 }
 
-// Attempts to create a session based on the information given.
-func newGoogleStorageClient(config stow.Config) (*storage.Service, error) {
+// Attempts to create a client based on the information given.
+//
+// Credentials are resolved exactly as before (service account JSON through a
+// JWT config, otherwise the application default credentials, which includes
+// the GCE metadata server) and handed to the client as a token source, so the
+// configured scopes stay in force.
+func newGoogleStorageClient(config stow.Config) (*storage.Client, error) {
 	json, _ := config.Config(ConfigJSON)
-	var httpClient *http.Client
-	scopes := []string{storage.DevstorageReadWriteScope}
+	scopes := []string{storage.ScopeReadWrite}
 	if s, ok := config.Config(ConfigScopes); ok && s != "" {
 		scopes = strings.Split(s, ",")
 	}
+
+	var ts oauth2.TokenSource
 	if json != "" {
 		jwtConf, err := google.JWTConfigFromJSON([]byte(json), scopes...)
 		if err != nil {
 			return nil, err
 		}
-		httpClient = jwtConf.Client(context.Background())
-
+		ts = jwtConf.TokenSource(context.Background())
 	} else {
-		creds, err := google.FindDefaultCredentials(context.Background(), strings.Join(scopes, ","))
+		creds, err := google.FindDefaultCredentials(context.Background(), scopes...)
 		if err != nil {
 			return nil, err
 		}
-		httpClient = oauth2.NewClient(context.Background(), creds.TokenSource)
-	}
-	service, err := storage.New(httpClient)
-	if err != nil {
-		return nil, err
+		ts = creds.TokenSource
 	}
 
-	return service, nil
+	return storage.NewClient(context.Background(), option.WithTokenSource(ts))
 }

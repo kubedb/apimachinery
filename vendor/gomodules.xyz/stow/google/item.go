@@ -1,18 +1,24 @@
 package google
 
 import (
+	"context"
 	"io"
 	"net/url"
-
-	//	"strings"
 	"time"
 
-	storage "google.golang.org/api/storage/v1"
+	"cloud.google.com/go/storage"
+
+	"gomodules.xyz/stow"
+)
+
+var (
+	_ stow.Item       = (*Item)(nil)
+	_ stow.ItemRanger = (*Item)(nil)
 )
 
 type Item struct {
-	container    *Container       // Container information is required by a few methods.
-	client       *storage.Service // A client is needed to make requests.
+	container    *Container      // Container information is required by a few methods.
+	client       *storage.Client // A client is needed to make requests.
 	name         string
 	hash         string
 	etag         string
@@ -20,7 +26,7 @@ type Item struct {
 	url          *url.URL
 	lastModified time.Time
 	metadata     map[string]interface{}
-	object       *storage.Object
+	object       *storage.ObjectAttrs
 }
 
 // ID returns a string value that represents the name of a file.
@@ -45,12 +51,21 @@ func (i *Item) URL() *url.URL {
 
 // Open returns an io.ReadCloser to the object. Useful for downloading/streaming the object.
 func (i *Item) Open() (io.ReadCloser, error) {
-	res, err := i.client.Objects.Get(i.container.name, i.name).Download()
+	r, err := i.client.Bucket(i.container.name).Object(i.name).NewReader(context.Background())
 	if err != nil {
 		return nil, err
 	}
+	return r, nil
+}
 
-	return res.Body, nil
+// OpenRange opens the item for reading starting at byte start and ending
+// at byte end (inclusive).
+func (i *Item) OpenRange(start, end uint64) (io.ReadCloser, error) {
+	r, err := i.client.Bucket(i.container.name).Object(i.name).NewRangeReader(context.Background(), int64(start), int64(end-start+1))
+	if err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 // LastMod returns the last modified date of the item.
@@ -69,8 +84,8 @@ func (i *Item) ETag() (string, error) {
 	return i.etag, nil
 }
 
-// Object returns the Google Storage Object
-func (i *Item) StorageObject() *storage.Object {
+// StorageObject returns the attributes of the Google Storage Object
+func (i *Item) StorageObject() *storage.ObjectAttrs {
 	return i.object
 }
 

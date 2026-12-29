@@ -4,14 +4,13 @@ package s3
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	s3cust "github.com/aws/aws-sdk-go-v2/service/s3/internal/customizations"
+	"github.com/aws/aws-sdk-go-v2/service/s3/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"github.com/aws/smithy-go/ptr"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // This action creates an Amazon S3 bucket. To create an Amazon S3 on Outposts
@@ -274,6 +273,46 @@ type CreateBucketInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateBucketInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateBucketRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateBucketInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ACL != "" {
+		s.WriteString(schemas.CreateBucketRequest_ACL, string(v.ACL))
+	}
+	if v.BucketNamespace != "" {
+		s.WriteString(schemas.CreateBucketRequest_BucketNamespace, string(v.BucketNamespace))
+	}
+	if v.CreateBucketConfiguration != nil {
+		s.WriteStruct(schemas.CreateBucketRequest_CreateBucketConfiguration)
+		v.CreateBucketConfiguration.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.GrantFullControl != nil {
+		s.WriteString(schemas.CreateBucketRequest_GrantFullControl, *v.GrantFullControl)
+	}
+	if v.GrantRead != nil {
+		s.WriteString(schemas.CreateBucketRequest_GrantRead, *v.GrantRead)
+	}
+	if v.GrantReadACP != nil {
+		s.WriteString(schemas.CreateBucketRequest_GrantReadACP, *v.GrantReadACP)
+	}
+	if v.GrantWrite != nil {
+		s.WriteString(schemas.CreateBucketRequest_GrantWrite, *v.GrantWrite)
+	}
+	if v.GrantWriteACP != nil {
+		s.WriteString(schemas.CreateBucketRequest_GrantWriteACP, *v.GrantWriteACP)
+	}
+	if v.ObjectLockEnabledForBucket != nil {
+		s.WriteBool(schemas.CreateBucketRequest_ObjectLockEnabledForBucket, *v.ObjectLockEnabledForBucket)
+	}
+	if v.ObjectOwnership != "" {
+		s.WriteString(schemas.CreateBucketRequest_ObjectOwnership, string(v.ObjectOwnership))
+	}
+}
 func (in *CreateBucketInput) bindEndpointParams(p *EndpointParameters) {
 
 	p.Bucket = in.Bucket
@@ -292,7 +331,11 @@ type CreateBucketOutput struct {
 	// [Using tags with directory buckets]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/directory-buckets-tagging.html
 	BucketArn *string
 
-	// A forward slash followed by the name of the bucket.
+	// A forward slash followed by the name of the bucket for all account regional
+	// namespace buckets and all global general purpose buckets created in us-east-1.
+	// For example, /amzn-s3-demo-bucket . For global general purpose buckets created
+	// in other Amazon Web Services Regions, the Location field is the global endpoint
+	// URL. For example, http://amzn-s3-demo-bucket.s3.amazonaws.com/ .
 	Location *string
 
 	// Metadata pertaining to the operation's result.
@@ -301,68 +344,51 @@ type CreateBucketOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateBucketOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateBucketOutput)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateBucketOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BucketArn != nil {
+		s.WriteString(schemas.CreateBucketOutput_BucketArn, *v.BucketArn)
+	}
+	if v.Location != nil {
+		s.WriteString(schemas.CreateBucketOutput_Location, *v.Location)
+	}
+}
+func (v *CreateBucketOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateBucketOutput, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateBucketOutput_BucketArn:
+			v.BucketArn = new(string)
+			return d.ReadString(schemas.CreateBucketOutput_BucketArn, v.BucketArn)
+		case schemas.CreateBucketOutput_Location:
+			v.Location = new(string)
+			return d.ReadString(schemas.CreateBucketOutput_Location, v.Location)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateBucketMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateBucket, schemas.CreateBucketRequest, schemas.CreateBucketOutput)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsRestxml_serializeOpCreateBucket{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateBucket, schemas.CreateBucketRequest, schemas.CreateBucketOutput), output: &CreateBucketOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsRestxml_deserializeOpCreateBucket{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "CreateBucket"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options, c); err != nil {
-		return err
-	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addSpanRetryLoop(stack, options); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
 	if err = addPutBucketContextMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
 		return err
 	}
 	if err = addIsExpressUserAgent(stack); err != nil {
@@ -374,13 +400,7 @@ func (c *Client) addOperationCreateBucketMiddlewares(stack *middleware.Stack, op
 	if err = addOpCreateBucketValidationMiddleware(stack); err != nil {
 		return err
 	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opCreateBucket(options.Region), middleware.Before); err != nil {
-		return err
-	}
 	if err = addMetadataRetrieverMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addCreateBucketUpdateEndpoint(stack, options); err != nil {
@@ -395,6 +415,12 @@ func (c *Client) addOperationCreateBucketMiddlewares(stack *middleware.Stack, op
 	if err = disableAcceptEncodingGzip(stack); err != nil {
 		return err
 	}
+	if err = s3cust.HandleResponseErrorWith200Status(stack); err != nil {
+		return err
+	}
+	if err = s3cust.HandleErrorResponseWithoutCode(stack); err != nil {
+		return err
+	}
 	if err = addRequestResponseLogging(stack, options); err != nil {
 		return err
 	}
@@ -402,12 +428,6 @@ func (c *Client) addOperationCreateBucketMiddlewares(stack *middleware.Stack, op
 		return err
 	}
 	if err = addSerializeImmutableHostnameBucketMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addInterceptBeforeRetryLoop(stack, options); err != nil {
-		return err
-	}
-	if err = addInterceptAttempt(stack, options); err != nil {
 		return err
 	}
 	if err = addInterceptors(stack, options); err != nil {
@@ -421,14 +441,6 @@ func (v *CreateBucketInput) bucket() (string, bool) {
 		return "", false
 	}
 	return *v.Bucket, true
-}
-
-func newServiceMetadataMiddleware_opCreateBucket(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "CreateBucket",
-	}
 }
 
 // getCreateBucketBucketMember returns a pointer to string denoting a provided

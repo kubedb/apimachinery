@@ -19,24 +19,25 @@
 // See https://gocloud.dev/howto/blob/ for a detailed how-to guide.
 //
 // *blob.Bucket implements io/fs.FS and io/fs.SubFS, so it can be used with
-// functions in that package.
+// functions in those packages.
 //
 // # Errors
 //
 // The errors returned from this package can be inspected in several ways:
 //
 // The Code function from gocloud.dev/gcerrors will return an error code, also
-// defined in that package, when invoked on an error.
+// defined in that package, when invoked on an error. Alternatively, errors.Is
+// can be used with the code-specific errors from the same package (e.g., ErrInternal).
 //
 // The Bucket.ErrorAs method can retrieve the driver error underlying the returned
-// error.
+// error. Alternatively, errors.As can be used in the same way.
 //
-// # OpenCensus Integration
+// # OpenTelemetry Integration
 //
-// OpenCensus supports tracing and metric collection for multiple languages and
-// backend providers. See https://opencensus.io.
+// OpenTelemetry supports tracing, metrics, and logs collection for multiple languages and
+// backend providers. See https://opentelemetry.io.
 //
-// This API collects OpenCensus traces and metrics for the following methods:
+// This API collects OpenTelemetry traces and metrics for the following methods:
 //   - Attributes
 //   - Copy
 //   - Delete
@@ -57,10 +58,10 @@
 //   - gocloud.dev/blob/bytes_read: the total number of bytes read, by driver.
 //   - gocloud.dev/blob/bytes_written: the total number of bytes written, by driver.
 //
-// To enable trace collection in your application, see "Configure Exporter" at
-// https://opencensus.io/quickstart/go/tracing.
-// To enable metric collection in your application, see "Exporting stats" at
-// https://opencensus.io/quickstart/go/metrics.
+// To enable trace collection in your application, see the documentation at
+// https://opentelemetry.io/docs/instrumentation/go/getting-started/.
+// To enable metric collection in your application, see the documentation at
+// https://opentelemetry.io/docs/instrumentation/go/manual/.
 package blob // import "gocloud.dev/blob"
 
 import (
@@ -70,6 +71,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"iter"
 	"log"
 	"mime"
 	"net/http"
@@ -80,14 +82,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"go.opencensus.io/stats"
-	"go.opencensus.io/stats/view"
-	"go.opencensus.io/tag"
+	"go.opentelemetry.io/otel/metric"
 	"gocloud.dev/blob/driver"
 	"gocloud.dev/gcerrors"
 	"gocloud.dev/internal/gcerr"
-	"gocloud.dev/internal/oc"
 	"gocloud.dev/internal/openurl"
+	gcdkotel "gocloud.dev/internal/otel"
 )
 
 // Ensure that Reader implements io.ReadSeekCloser.
@@ -108,7 +108,7 @@ type Reader struct {
 	savedOffset    int64                 // Last relativeOffset for r, saved after relativeOffset is changed in Seek, or -1 if no Seek.
 	end            func(error)           // Called at Close to finish trace and metric collection.
 	// for metric collection;
-	statsTagMutators []tag.Mutator
+	bytesReadCounter metric.Int64Counter
 	bytesRead        int
 	closed           bool
 }
@@ -200,10 +200,12 @@ func (r *Reader) Close() error {
 	err := wrapError(r.b, r.r.Close(), r.key)
 	r.end(err)
 	// Emit only on close to avoid an allocation on each call to Read().
-	stats.RecordWithTags(
-		context.Background(),
-		r.statsTagMutators,
-		bytesReadMeasure.M(int64(r.bytesRead)))
+	// Record bytes read metric with OpenTelemetry.
+	if r.bytesReadCounter != nil && r.bytesRead > 0 {
+		r.bytesReadCounter.Add(
+			r.ctx,
+			int64(r.bytesRead))
+	}
 	return err
 }
 
@@ -279,7 +281,7 @@ func (r *Reader) downloadAndClose(w io.Writer) (err error) {
 func readFromWriteTo(r io.Reader, w io.Writer) (int64, int64, error) {
 	// Note: can't use io.Copy because it will try to use r.WriteTo
 	// or w.WriteTo, which is recursive in this context.
-	buf := make([]byte, 1024)
+	buf := make([]byte, 1024*1024)
 	var totalRead, totalWritten int64
 	for {
 		numRead, rerr := r.Read(buf)
@@ -358,16 +360,18 @@ func (a *Attributes) As(i any) bool {
 // It implements io.WriteCloser (https://golang.org/pkg/io/#Closer), and must be
 // closed after all writes are done.
 type Writer struct {
-	b                driver.Bucket
-	w                driver.Writer
-	key              string
-	end              func(error) // called at Close to finish trace and metric collection
-	cancel           func()      // cancels the ctx provided to NewTypedWriter if contentMD5 verification fails
-	contentMD5       []byte
-	md5hash          hash.Hash
-	statsTagMutators []tag.Mutator // for metric collection
-	bytesWritten     int
-	closed           bool
+	b          driver.Bucket
+	w          driver.Writer
+	key        string
+	end        func(err error) // called at Close to finish trace and metric collection
+	cancel     func()          // cancels the ctx provided to NewTypedWriter if contentMD5 verification fails
+	contentMD5 []byte
+	md5hash    hash.Hash
+
+	// Metric collection fields.
+	bytesWrittenCounter metric.Int64Counter
+	bytesWritten        int
+	closed              bool
 
 	// These fields are non-zero values only when w is nil (not yet created).
 	//
@@ -434,10 +438,12 @@ func (w *Writer) Close() (err error) {
 	defer func() {
 		w.end(err)
 		// Emit only on close to avoid an allocation on each call to Write().
-		stats.RecordWithTags(
-			context.Background(),
-			w.statsTagMutators,
-			bytesWrittenMeasure.M(int64(w.bytesWritten)))
+		// Record bytes written metric with OpenTelemetry.
+		if w.bytesWrittenCounter != nil && w.bytesWritten > 0 {
+			w.bytesWrittenCounter.Add(
+				w.ctx,
+				int64(w.bytesWritten))
+		}
 	}()
 	if len(w.contentMD5) > 0 {
 		// Verify the MD5 hash of what was written matches the ContentMD5 provided
@@ -592,19 +598,91 @@ func (i *ListIterator) Next(ctx context.Context) (*ListObject, error) {
 		// We need to load the next page.
 		i.opts.PageToken = i.page.NextPageToken
 	}
+	if err := i.loadPage(ctx); err != nil {
+		return nil, err
+	}
+	return i.Next(ctx)
+}
+
+// loadPage loads the next page of results while holding b.mu.
+func (i *ListIterator) loadPage(ctx context.Context) error {
 	i.b.mu.RLock()
 	defer i.b.mu.RUnlock()
 	if i.b.closed {
-		return nil, errClosed
+		return errClosed
 	}
-	// Loading a new page.
 	p, err := i.b.b.ListPaged(ctx, i.opts)
 	if err != nil {
-		return nil, wrapError(i.b.b, err, "")
+		return wrapError(i.b.b, err, "")
 	}
 	i.page = p
 	i.nextIdx = 0
-	return i.Next(ctx)
+	return nil
+}
+
+type errorState struct {
+	mu   sync.Mutex
+	done bool
+	err  error
+}
+
+func (es *errorState) Done() {
+	es.mu.Lock()
+	es.done = true
+	es.mu.Unlock()
+}
+
+func (es *errorState) Set(err error) {
+	if err != nil {
+		es.mu.Lock()
+		es.err = err
+		es.mu.Unlock()
+	}
+}
+
+func (es *errorState) Err() error {
+	es.mu.Lock()
+	defer es.mu.Unlock()
+	return es.err
+}
+
+func (es *errorState) Func() func() error {
+	return func() error {
+		es.mu.Lock()
+		defer es.mu.Unlock()
+		if !es.done {
+			panic("error function called before iteration completed")
+		}
+		return es.err
+	}
+}
+
+// All iterates over the iterator, returning a *ListObject and a download function for each entry.
+//
+// Once iteration is complete, the returned "func() error" will return any errors; a non-nil return
+// value implies that the iteration did not complete.
+// Calling this function before iteration is complete will panic.
+func (i *ListIterator) All(ctx context.Context) (iter.Seq2[*ListObject, func(io.Writer, *ReaderOptions) error], func() error) {
+	var es errorState
+	return func(yield func(*ListObject, func(io.Writer, *ReaderOptions) error) bool) {
+		defer es.Done()
+		for {
+			obj, itErr := i.Next(ctx)
+			if itErr == io.EOF {
+				return
+			}
+			if itErr != nil {
+				es.Set(itErr)
+				return
+			}
+			downloadFunc := func(w io.Writer, opts *ReaderOptions) error {
+				return i.b.Download(ctx, obj.Key, w, opts)
+			}
+			if !yield(obj, downloadFunc) {
+				return
+			}
+		}
+	}, es.Func()
 }
 
 // ListObject represents a single blob returned from List.
@@ -642,47 +720,43 @@ func (o *ListObject) As(i any) bool {
 // To create a Bucket, use constructors found in driver subpackages.
 type Bucket struct {
 	b      driver.Bucket
-	tracer *oc.Tracer
+	tracer *gcdkotel.Tracer
+
+	bytesReadCounter    metric.Int64Counter
+	bytesWrittenCounter metric.Int64Counter
 
 	// ioFSCallback is set via SetIOFSCallback, which must be
 	// called before calling various functions implementing interfaces
 	// from the io/fs package.
 	ioFSCallback func() (context.Context, *ReaderOptions)
 
-	// mu protects the closed variable.
+	// mu protects closed, defaultReaderOptions, and defaultWriterOptions.
 	// Read locks are kept to allow holding a read lock for long-running calls,
 	// and thereby prevent closing until a call finishes.
 	mu     sync.RWMutex
 	closed bool
+	// defaultReaderOptions, if non-nil, is used in place of an empty
+	// ReaderOptions when a read method is called with nil opts. Set via
+	// SetDefaultReaderOptions.
+	defaultReaderOptions *ReaderOptions
+	// defaultWriterOptions, if non-nil, is used in place of an empty
+	// WriterOptions when a rite method is called with nil opts. Set via
+	// SetDefaultWriterOptions.
+	defaultWriterOptions *WriterOptions
 }
 
 const pkgName = "gocloud.dev/blob"
 
 var (
-	latencyMeasure      = oc.LatencyMeasure(pkgName)
-	bytesReadMeasure    = stats.Int64(pkgName+"/bytes_read", "Total bytes read", stats.UnitBytes)
-	bytesWrittenMeasure = stats.Int64(pkgName+"/bytes_written", "Total bytes written", stats.UnitBytes)
 
-	// OpenCensusViews are predefined views for OpenCensus metrics.
-	// The views include counts and latency distributions for API method calls,
-	// and total bytes read and written.
-	// See the example at https://godoc.org/go.opencensus.io/stats/view for usage.
-	OpenCensusViews = append(
-		oc.Views(pkgName, latencyMeasure),
-		&view.View{
-			Name:        pkgName + "/bytes_read",
-			Measure:     bytesReadMeasure,
-			Description: "Sum of bytes read from the service.",
-			TagKeys:     []tag.Key{oc.ProviderKey},
-			Aggregation: view.Sum(),
-		},
-		&view.View{
-			Name:        pkgName + "/bytes_written",
-			Measure:     bytesWrittenMeasure,
-			Description: "Sum of bytes written to the service.",
-			TagKeys:     []tag.Key{oc.ProviderKey},
-			Aggregation: view.Sum(),
-		})
+	// OpenTelemetryViews are predefined views for OpenTelemetry metrics.
+	// The views include counts and latency distributions for API method calls.
+	// See the explanations at https://opentelemetry.io/docs/specs/otel/metrics/data-model/ for usage.
+	OpenTelemetryViews = append(
+		append(
+			gcdkotel.Views(pkgName),
+			gcdkotel.CounterView(pkgName, "/bytes_read", "Sum of bytes read from the service.")...),
+		gcdkotel.CounterView(pkgName, "/bytes_written", "Sum of bytes written to the service.")...)
 )
 
 // NewBucket is intended for use by drivers only. Do not use in application code.
@@ -692,14 +766,14 @@ var NewBucket = newBucket
 // End users should use subpackages to construct a *Bucket instead of this
 // function; see the package documentation for details.
 func newBucket(b driver.Bucket) *Bucket {
+	providerName := gcdkotel.ProviderName(b)
+
 	return &Bucket{
-		b:            b,
-		ioFSCallback: func() (context.Context, *ReaderOptions) { return context.Background(), nil },
-		tracer: &oc.Tracer{
-			Package:        pkgName,
-			Provider:       oc.ProviderName(b),
-			LatencyMeasure: latencyMeasure,
-		},
+		b:                   b,
+		ioFSCallback:        func() (context.Context, *ReaderOptions) { return context.Background(), nil },
+		tracer:              gcdkotel.NewTracer(pkgName, providerName),
+		bytesReadCounter:    gcdkotel.BytesMeasure(pkgName, providerName, "/bytes_read", "Total bytes read from blob storage"),
+		bytesWrittenCounter: gcdkotel.BytesMeasure(pkgName, providerName, "/bytes_written", "Total bytes written to blob storage"),
 	}
 }
 
@@ -732,22 +806,82 @@ func (b *Bucket) ReadAll(ctx context.Context, key string) (_ []byte, err error) 
 	if b.closed {
 		return nil, errClosed
 	}
-	r, err := b.NewReader(ctx, key, nil)
+	r, err := b.newRangeReader(ctx, key, 0, -1, nil)
 	if err != nil {
 		return nil, err
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	return io.ReadAll(r)
 }
 
+// SetDefaultReaderOptions sets default ReaderOptions used by NewReader,
+// NewRangeReader, and Download when they are called with a nil opts. A copy of
+// opts is stored, and a copy is substituted for a nil opts on each call.
+//
+// Only performance-related fields may be defaulted. Setting any other field
+// (currently BeforeRead) returns an error, since those are per-call concerns.
+//
+// It is intended to be called once after opening a Bucket, before concurrent
+// use, but it is safe to call concurrently.
+func (b *Bucket) SetDefaultReaderOptions(opts ReaderOptions) error {
+	if opts.BeforeRead != nil {
+		return gcerr.Newf(gcerr.InvalidArgument, nil, "blob: SetDefaultReaderOptions does not allow setting BeforeRead")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	// opts is a value parameter, so it is already a copy owned by this call.
+	b.defaultReaderOptions = &opts
+	return nil
+}
+
+// readerOptionsOrDefault returns opts if it is non-nil, otherwise a copy of the
+// bucket's default ReaderOptions (or an empty one if none is set). Callers must
+// hold b.mu (read or write).
+func (b *Bucket) readerOptionsOrDefault(opts *ReaderOptions) *ReaderOptions {
+	if opts != nil {
+		return opts
+	}
+	if b.defaultReaderOptions != nil {
+		cp := *b.defaultReaderOptions
+		return &cp
+	}
+	return &ReaderOptions{}
+}
+
 // Download writes the content of a blob into an io.Writer w.
+//
+// If w is an io.WriterAt and the driver implements driver.DownloaderAt, the
+// download may be performed with concurrent ranged reads directly into w.
 func (b *Bucket) Download(ctx context.Context, key string, w io.Writer, opts *ReaderOptions) error {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	if b.closed {
 		return errClosed
 	}
-	r, err := b.NewReader(ctx, key, opts)
+	opts = b.readerOptionsOrDefault(opts)
+	// If the caller opted in to parallel downloads, the destination supports
+	// random-access writes, and the driver can download directly into an
+	// io.WriterAt, use that and skip opening a Reader entirely. This avoids the
+	// eager read NewReader would otherwise issue and then discard.
+	if opts.AllowParallelDownload {
+		if wa, ok := w.(io.WriterAt); ok {
+			if d, ok := b.b.(driver.DownloaderAt); ok {
+				if !utf8.ValidString(key) {
+					return gcerr.Newf(gcerr.InvalidArgument, nil, "blob: Download key must be a valid UTF-8 string: %q", key)
+				}
+				dopts := &driver.ReaderOptions{
+					BeforeRead:     opts.BeforeRead,
+					BufferSize:     opts.BufferSize,
+					MaxConcurrency: opts.MaxConcurrency,
+				}
+				ctx, span := b.tracer.Start(ctx, "Download")
+				err := wrapError(b.b, d.DownloadAt(ctx, key, wa, dopts), key)
+				b.tracer.End(ctx, span, err)
+				return err
+			}
+		}
+	}
+	r, err := b.newRangeReader(ctx, key, 0, -1, opts)
 	if err != nil {
 		return err
 	}
@@ -827,8 +961,8 @@ func (b *Bucket) ListPage(ctx context.Context, pageToken []byte, pageSize int, o
 		return nil, nil, errClosed
 	}
 
-	ctx = b.tracer.Start(ctx, "ListPage")
-	defer func() { b.tracer.End(ctx, err) }()
+	ctx, span := b.tracer.Start(ctx, "ListPage")
+	defer func() { b.tracer.End(ctx, span, err) }()
 
 	dopts := &driver.ListOptions{
 		Prefix:     opts.Prefix,
@@ -911,8 +1045,8 @@ func (b *Bucket) Attributes(ctx context.Context, key string) (_ *Attributes, err
 	if b.closed {
 		return nil, errClosed
 	}
-	ctx = b.tracer.Start(ctx, "Attributes")
-	defer func() { b.tracer.End(ctx, err) }()
+	ctx, span := b.tracer.Start(ctx, "Attributes")
+	defer func() { b.tracer.End(ctx, span, err) }()
 
 	a, err := b.b.Attributes(ctx, key)
 	if err != nil {
@@ -946,6 +1080,8 @@ func (b *Bucket) Attributes(ctx context.Context, key string) (_ *Attributes, err
 
 // NewReader is a shortcut for NewRangeReader with offset=0 and length=-1.
 func (b *Bucket) NewReader(ctx context.Context, key string, opts *ReaderOptions) (*Reader, error) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
 	return b.newRangeReader(ctx, key, 0, -1, opts)
 }
 
@@ -966,12 +1102,14 @@ func (b *Bucket) NewReader(ctx context.Context, key string, opts *ReaderOptions)
 //
 // The caller must call Close on the returned Reader when done reading.
 func (b *Bucket) NewRangeReader(ctx context.Context, key string, offset, length int64, opts *ReaderOptions) (_ *Reader, err error) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
 	return b.newRangeReader(ctx, key, offset, length, opts)
 }
 
+// newRangeReader implements NewRangeReader. Callers must hold b.mu (read or
+// write); sync.RWMutex read locks must not be acquired recursively.
 func (b *Bucket) newRangeReader(ctx context.Context, key string, offset, length int64, opts *ReaderOptions) (_ *Reader, err error) {
-	b.mu.RLock()
-	defer b.mu.RUnlock()
 	if b.closed {
 		return nil, errClosed
 	}
@@ -981,18 +1119,16 @@ func (b *Bucket) newRangeReader(ctx context.Context, key string, offset, length 
 	if !utf8.ValidString(key) {
 		return nil, gcerr.Newf(gcerr.InvalidArgument, nil, "blob: NewRangeReader key must be a valid UTF-8 string: %q", key)
 	}
-	if opts == nil {
-		opts = &ReaderOptions{}
-	}
+	opts = b.readerOptionsOrDefault(opts)
 	dopts := &driver.ReaderOptions{
 		BeforeRead: opts.BeforeRead,
 	}
-	tctx := b.tracer.Start(ctx, "NewRangeReader")
+	ctx, span := b.tracer.Start(ctx, "NewRangeReader")
 	defer func() {
 		// If err == nil, we handed the end closure off to the returned *Reader; it
 		// will be called when the Reader is Closed.
 		if err != nil {
-			b.tracer.End(tctx, err)
+			b.tracer.End(ctx, span, err)
 		}
 	}()
 	var dr driver.Reader
@@ -1000,7 +1136,7 @@ func (b *Bucket) newRangeReader(ctx context.Context, key string, offset, length 
 	if err != nil {
 		return nil, wrapError(b.b, err, key)
 	}
-	end := func(err error) { b.tracer.End(tctx, err) }
+	end := func(err error) { b.tracer.End(ctx, span, err) }
 	r := &Reader{
 		b:                b.b,
 		r:                dr,
@@ -1011,7 +1147,7 @@ func (b *Bucket) newRangeReader(ctx context.Context, key string, offset, length 
 		baseLength:       length,
 		savedOffset:      -1,
 		end:              end,
-		statsTagMutators: []tag.Mutator{tag.Upsert(oc.ProviderKey, b.tracer.Provider)},
+		bytesReadCounter: b.bytesReadCounter,
 	}
 	_, file, lineno, ok := runtime.Caller(2)
 	runtime.SetFinalizer(r, func(r *Reader) {
@@ -1026,6 +1162,43 @@ func (b *Bucket) newRangeReader(ctx context.Context, key string, offset, length 
 	return r, nil
 }
 
+// SetDefaultWriterOptions sets default WriterOptions used by Write function
+// when they are called with a nil opts. A copy of opts is stored, and a copy is substituted
+// for a nil opts on each call.
+//
+// Not all fields may be defaulted; currently setting ContentMD5 or BeforeWrite
+// returns an error, since those are per-call concerns.
+//
+// It is intended to be called once after opening a Bucket, before concurrent
+// use, but it is safe to call concurrently.
+func (b *Bucket) SetDefaultWriterOptions(opts WriterOptions) error {
+	if opts.ContentMD5 != nil {
+		return gcerr.Newf(gcerr.InvalidArgument, nil, "blob: SetDefaultWriterOptions does not allow setting ContentMD5")
+	}
+	if opts.BeforeWrite != nil {
+		return gcerr.Newf(gcerr.InvalidArgument, nil, "blob: SetDefaultWriterOptions does not allow setting BeforeWrite")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	// opts is a value parameter, so it is already a copy owned by this call.
+	b.defaultWriterOptions = &opts
+	return nil
+}
+
+// writerOptionsOrDefault returns opts if it is non-nil, otherwise a copy of the
+// bucket's default WriterOptions (or an empty one if none is set). Callers must
+// hold b.mu (read or write).
+func (b *Bucket) writerOptionsOrDefault(opts *WriterOptions) *WriterOptions {
+	if opts != nil {
+		return opts
+	}
+	if b.defaultWriterOptions != nil {
+		cp := *b.defaultWriterOptions
+		return &cp
+	}
+	return &WriterOptions{}
+}
+
 // WriteAll is a shortcut for creating a Writer via NewWriter and writing p.
 //
 // If opts.ContentMD5 is not set, WriteAll will compute the MD5 of p and use it
@@ -1033,15 +1206,15 @@ func (b *Bucket) newRangeReader(ctx context.Context, key string, offset, length 
 //
 // Using Upload may be more efficient.
 func (b *Bucket) WriteAll(ctx context.Context, key string, p []byte, opts *WriterOptions) (err error) {
-	realOpts := new(WriterOptions)
-	if opts != nil {
-		*realOpts = *opts
-	}
-	if len(realOpts.ContentMD5) == 0 {
+	b.mu.RLock()
+	opts = b.writerOptionsOrDefault(opts)
+	b.mu.RUnlock()
+	optsToUse := *opts
+	if len(optsToUse.ContentMD5) == 0 {
 		sum := md5.Sum(p)
-		realOpts.ContentMD5 = sum[:]
+		optsToUse.ContentMD5 = sum[:]
 	}
-	w, err := b.NewWriter(ctx, key, realOpts)
+	w, err := b.newWriter(ctx, key, &optsToUse, max(len(p), 1))
 	if err != nil {
 		return err
 	}
@@ -1082,12 +1255,17 @@ func (b *Bucket) Upload(ctx context.Context, key string, r io.Reader, opts *Writ
 // The caller must call Close on the returned Writer, even if the write is
 // aborted.
 func (b *Bucket) NewWriter(ctx context.Context, key string, opts *WriterOptions) (_ *Writer, err error) {
+	return b.newWriter(ctx, key, opts, 0)
+}
+
+// newWriter is NewWriter with a driver.WriterOptions.SizeHint.
+func (b *Bucket) newWriter(ctx context.Context, key string, opts *WriterOptions, sizeHint int) (_ *Writer, err error) {
 	if !utf8.ValidString(key) {
 		return nil, gcerr.Newf(gcerr.InvalidArgument, nil, "blob: NewWriter key must be a valid UTF-8 string: %q", key)
 	}
-	if opts == nil {
-		opts = &WriterOptions{}
-	}
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	opts = b.writerOptionsOrDefault(opts)
 	dopts := &driver.WriterOptions{
 		CacheControl:                opts.CacheControl,
 		ContentDisposition:          opts.ContentDisposition,
@@ -1096,8 +1274,10 @@ func (b *Bucket) NewWriter(ctx context.Context, key string, opts *WriterOptions)
 		ContentMD5:                  opts.ContentMD5,
 		BufferSize:                  opts.BufferSize,
 		MaxConcurrency:              opts.MaxConcurrency,
+		SizeHint:                    sizeHint,
 		BeforeWrite:                 opts.BeforeWrite,
 		DisableContentTypeDetection: opts.DisableContentTypeDetection,
+		IfNotExist:                  opts.IfNotExist,
 	}
 	if len(opts.Metadata) > 0 {
 		// Services are inconsistent, but at least some treat keys
@@ -1122,14 +1302,12 @@ func (b *Bucket) NewWriter(ctx context.Context, key string, opts *WriterOptions)
 		}
 		dopts.Metadata = md
 	}
-	b.mu.RLock()
-	defer b.mu.RUnlock()
 	if b.closed {
 		return nil, errClosed
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	tctx := b.tracer.Start(ctx, "NewWriter")
-	end := func(err error) { b.tracer.End(tctx, err) }
+	ctx, span := b.tracer.Start(ctx, "NewWriter")
+	end := func(err error) { b.tracer.End(ctx, span, err) }
 	defer func() {
 		if err != nil {
 			end(err)
@@ -1137,13 +1315,13 @@ func (b *Bucket) NewWriter(ctx context.Context, key string, opts *WriterOptions)
 	}()
 
 	w := &Writer{
-		b:                b.b,
-		end:              end,
-		cancel:           cancel,
-		key:              key,
-		contentMD5:       opts.ContentMD5,
-		md5hash:          md5.New(),
-		statsTagMutators: []tag.Mutator{tag.Upsert(oc.ProviderKey, b.tracer.Provider)},
+		b:                   b.b,
+		end:                 end,
+		cancel:              cancel,
+		key:                 key,
+		contentMD5:          opts.ContentMD5,
+		md5hash:             md5.New(),
+		bytesWrittenCounter: b.bytesWrittenCounter,
 	}
 	if opts.ContentType != "" || opts.DisableContentTypeDetection {
 		var ct string
@@ -1168,7 +1346,7 @@ func (b *Bucket) NewWriter(ctx context.Context, key string, opts *WriterOptions)
 		w.opts = dopts
 		w.buf = bytes.NewBuffer([]byte{})
 	}
-	_, file, lineno, ok := runtime.Caller(1)
+	_, file, lineno, ok := runtime.Caller(2)
 	runtime.SetFinalizer(w, func(w *Writer) {
 		if !w.closed {
 			var caller string
@@ -1206,8 +1384,8 @@ func (b *Bucket) Copy(ctx context.Context, dstKey, srcKey string, opts *CopyOpti
 	if b.closed {
 		return errClosed
 	}
-	ctx = b.tracer.Start(ctx, "Copy")
-	defer func() { b.tracer.End(ctx, err) }()
+	ctx, span := b.tracer.Start(ctx, "Copy")
+	defer func() { b.tracer.End(ctx, span, err) }()
 	return wrapError(b.b, b.b.Copy(ctx, dstKey, srcKey, dopts), fmt.Sprintf("%s -> %s", srcKey, dstKey))
 }
 
@@ -1215,18 +1393,44 @@ func (b *Bucket) Copy(ctx context.Context, dstKey, srcKey string, opts *CopyOpti
 //
 // If the blob does not exist, Delete returns an error for which
 // gcerrors.Code will return gcerrors.NotFound.
-func (b *Bucket) Delete(ctx context.Context, key string) (err error) {
+func (b *Bucket) Delete(ctx context.Context, key string) error {
+	return b.DeleteWithOptions(ctx, key, nil)
+}
+
+// DeleteOptions sets options for DeleteWithOptions.
+type DeleteOptions struct {
+	// BeforeDelete is a callback that will be called before the delete is
+	// initiated. It can be used to apply a driver-specific precondition
+	// (for example a generation or If-Match condition) so the delete is
+	// refused if the blob has changed.
+	//
+	// asFunc converts its argument to driver-specific types.
+	// See https://gocloud.dev/concepts/as/ for background information.
+	BeforeDelete func(asFunc func(any) bool) error
+}
+
+// DeleteWithOptions deletes the blob stored at key, like Delete, with
+// options to configure the delete.
+// A nil DeleteOptions is treated the same as the zero value.
+//
+// If the blob does not exist, DeleteWithOptions returns an error for which
+// gcerrors.Code will return gcerrors.NotFound.
+func (b *Bucket) DeleteWithOptions(ctx context.Context, key string, opts *DeleteOptions) (err error) {
 	if !utf8.ValidString(key) {
 		return gcerr.Newf(gcerr.InvalidArgument, nil, "blob: Delete key must be a valid UTF-8 string: %q", key)
+	}
+	if opts == nil {
+		opts = &DeleteOptions{}
 	}
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	if b.closed {
 		return errClosed
 	}
-	ctx = b.tracer.Start(ctx, "Delete")
-	defer func() { b.tracer.End(ctx, err) }()
-	return wrapError(b.b, b.b.Delete(ctx, key), key)
+	ctx, span := b.tracer.Start(ctx, "Delete")
+	defer func() { b.tracer.End(ctx, span, err) }()
+	dopts := &driver.DeleteOptions{BeforeDelete: opts.BeforeDelete}
+	return wrapError(b.b, b.b.Delete(ctx, key, dopts), key)
 }
 
 // SignedURL returns a URL that can be used to GET (default), PUT or DELETE
@@ -1276,8 +1480,8 @@ func (b *Bucket) SignedURL(ctx context.Context, key string, opts *SignedURLOptio
 	if b.closed {
 		return "", errClosed
 	}
-	url, err := b.b.SignedURL(ctx, key, dopts)
-	return url, wrapError(b.b, err, key)
+	sURL, err := b.b.SignedURL(ctx, key, dopts)
+	return sURL, wrapError(b.b, err, key)
 }
 
 // Close releases any resources used for the bucket.
@@ -1345,6 +1549,25 @@ type ReaderOptions struct {
 	// asFunc converts its argument to driver-specific types.
 	// See https://gocloud.dev/concepts/as/ for background information.
 	BeforeRead func(asFunc func(any) bool) error
+
+	// AllowParallelDownload opts in to parallel downloads in Download. When it
+	// is true, the destination is an io.WriterAt, and the driver supports it,
+	// Download fetches the blob with concurrent ranged requests instead of a
+	// single stream. It is off by default because parallel downloads are not
+	// always faster: some S3-compatible backends are slower with concurrent
+	// ranges, and splitting into N requests increases request count and skips
+	// the whole-object checksum validation a single stream performs.
+	AllowParallelDownload bool
+
+	// BufferSize changes the default size in bytes of the chunks that a
+	// parallel download fetches per request; larger blobs are split into more
+	// requests. It is only used when AllowParallelDownload enables a parallel
+	// download, and may be ignored by some drivers.
+	BufferSize int
+
+	// MaxConcurrency changes the default number of parts fetched concurrently
+	// by a parallel download. It has the same applicability as BufferSize.
+	MaxConcurrency int
 }
 
 // WriterOptions sets options for NewWriter.
@@ -1422,6 +1645,13 @@ type WriterOptions struct {
 	// asFunc converts its argument to driver-specific types.
 	// See https://gocloud.dev/concepts/as/ for background information.
 	BeforeWrite func(asFunc func(any) bool) error
+
+	// IfNotExist is used for conditional writes. When set to 'true',
+	// if a blob exists for the same key in the bucket, the write
+	// operation won't succeed and the current blob for the key will
+	// be left untouched. An error for which gcerrors.Code will return
+	// gcerrors.PreconditionFailed will be returned by Write or Close.
+	IfNotExist bool
 }
 
 // CopyOptions sets options for Copy.
@@ -1451,6 +1681,83 @@ type BucketURLOpener interface {
 // The zero value is a multiplexer with no registered schemes.
 type URLMux struct {
 	schemes openurl.SchemeMap
+
+	mu      sync.Mutex
+	options *URLOpenerOptions // set by SetOptions; nil means the zero value
+}
+
+// URLOpenerOptions holds options that a URLMux passes to the URL openers it
+// calls. Drivers read them with GetURLOpenerOptions.
+type URLOpenerOptions struct {
+	// ConfigureHTTPTransport, if non-nil, is called by drivers that use HTTP
+	// with the scheme of the URL being opened (for example, "s3", "gs" or
+	// "azblob") and the *http.Transport they will use, which holds the
+	// driver's defaults. It should change only the fields it needs, for
+	// example MaxIdleConnsPerHost or MaxConnsPerHost to size the connection
+	// pool. Use the scheme to configure each driver differently.
+	//
+	// See each driver's package documentation for which transport it passes,
+	// and which buckets share it.
+	ConfigureHTTPTransport func(scheme string, t *http.Transport)
+}
+
+// SetOptions sets the options that mux passes to the URL openers it calls
+// from OpenBucket and OpenBucketURL. opts is copied; nil resets them to the
+// zero value.
+//
+// To set options for blob.OpenBucket, call it on DefaultURLMux, before
+// opening any bucket:
+//
+//	blob.DefaultURLMux().SetOptions(&blob.URLOpenerOptions{
+//		ConfigureHTTPTransport: func(scheme string, t *http.Transport) {
+//			t.MaxIdleConnsPerHost = 64
+//		},
+//	})
+//
+// The options are passed to the URL opener each time a bucket is opened.
+// Buckets that are already open are never affected. Some URL openers build a
+// client the first time they open a bucket, and reuse it for every bucket
+// they open after that; for those openers, options set after their first
+// bucket was opened have no effect, even on buckets opened later. To make
+// sure the options apply to every bucket, call SetOptions before opening any.
+// Each driver's package documentation says whether its URL opener reuses a
+// client.
+func (mux *URLMux) SetOptions(opts *URLOpenerOptions) {
+	var o *URLOpenerOptions
+	if opts != nil {
+		c := *opts
+		o = &c
+	}
+	mux.mu.Lock()
+	mux.options = o
+	mux.mu.Unlock()
+}
+
+// optionsKey is the context key for the URLOpenerOptions.
+type optionsKey struct{}
+
+// open returns a copy of ctx carrying mux's options, for the URL opener.
+func (mux *URLMux) open(ctx context.Context) context.Context {
+	mux.mu.Lock()
+	opts := mux.options
+	mux.mu.Unlock()
+	if opts == nil {
+		opts = &URLOpenerOptions{}
+	}
+	return context.WithValue(ctx, optionsKey{}, opts)
+}
+
+// GetURLOpenerOptions returns the options that the URLMux calling a URL
+// opener set with SetOptions. It never returns nil: if ctx has no options,
+// for example because the opener was called directly rather than by a
+// URLMux, it returns the zero value. The result must not be modified.
+//
+// It is intended for driver packages, which call it from OpenBucketURL.
+func GetURLOpenerOptions(ctx context.Context) *URLOpenerOptions {
+	if opts, ok := ctx.Value(optionsKey{}).(*URLOpenerOptions); ok {
+		return opts
+	}
+	return &URLOpenerOptions{}
 }
 
 // BucketSchemes returns a sorted slice of the registered Bucket schemes.
@@ -1468,6 +1775,7 @@ func (mux *URLMux) RegisterBucket(scheme string, opener BucketURLOpener) {
 // OpenBucket calls OpenBucketURL with the URL parsed from urlstr.
 // OpenBucket is safe to call from multiple goroutines.
 func (mux *URLMux) OpenBucket(ctx context.Context, urlstr string) (*Bucket, error) {
+	ctx = mux.open(ctx)
 	opener, u, err := mux.schemes.FromString("Bucket", urlstr)
 	if err != nil {
 		return nil, err
@@ -1478,6 +1786,7 @@ func (mux *URLMux) OpenBucket(ctx context.Context, urlstr string) (*Bucket, erro
 // OpenBucketURL dispatches the URL to the opener that is registered with the
 // URL's scheme. OpenBucketURL is safe to call from multiple goroutines.
 func (mux *URLMux) OpenBucketURL(ctx context.Context, u *url.URL) (*Bucket, error) {
+	ctx = mux.open(ctx)
 	opener, err := mux.schemes.FromURL("Bucket", u)
 	if err != nil {
 		return nil, err
@@ -1568,7 +1877,8 @@ func PrefixedBucket(bucket *Bucket, prefix string) *Bucket {
 	return NewBucket(driver.NewPrefixedBucket(bucket.b, prefix))
 }
 
-// SingleKeyBucket returns a *Bucket based on b that always references singleKey.
+// SingleKeyBucket returns a *Bucket based on b that always references singleKey;
+// The key parameter to bucket functions is ignored.
 // List methods will not work.
 // singleKey acts as srcKey for Copy.
 //

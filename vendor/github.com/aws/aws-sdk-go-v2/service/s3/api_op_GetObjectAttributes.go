@@ -4,13 +4,12 @@ package s3
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	s3cust "github.com/aws/aws-sdk-go-v2/service/s3/internal/customizations"
+	"github.com/aws/aws-sdk-go-v2/service/s3/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"time"
 )
 
@@ -305,6 +304,44 @@ type GetObjectAttributesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetObjectAttributesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetObjectAttributesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetObjectAttributesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ExpectedBucketOwner != nil {
+		s.WriteString(schemas.GetObjectAttributesRequest_ExpectedBucketOwner, *v.ExpectedBucketOwner)
+	}
+	if v.Key != nil {
+		s.WriteString(schemas.GetObjectAttributesRequest_Key, *v.Key)
+	}
+	if v.MaxParts != nil {
+		s.WriteInt32(schemas.GetObjectAttributesRequest_MaxParts, *v.MaxParts)
+	}
+	if v.ObjectAttributes != nil {
+		serializeObjectAttributesList(s, schemas.GetObjectAttributesRequest_ObjectAttributes, v.ObjectAttributes)
+	}
+	if v.PartNumberMarker != nil {
+		s.WriteString(schemas.GetObjectAttributesRequest_PartNumberMarker, *v.PartNumberMarker)
+	}
+	if v.RequestPayer != "" {
+		s.WriteString(schemas.GetObjectAttributesRequest_RequestPayer, string(v.RequestPayer))
+	}
+	if v.SSECustomerAlgorithm != nil {
+		s.WriteString(schemas.GetObjectAttributesRequest_SSECustomerAlgorithm, *v.SSECustomerAlgorithm)
+	}
+	if v.SSECustomerKey != nil {
+		s.WriteString(schemas.GetObjectAttributesRequest_SSECustomerKey, *v.SSECustomerKey)
+	}
+	if v.SSECustomerKeyMD5 != nil {
+		s.WriteString(schemas.GetObjectAttributesRequest_SSECustomerKeyMD5, *v.SSECustomerKeyMD5)
+	}
+	if v.VersionId != nil {
+		s.WriteString(schemas.GetObjectAttributesRequest_VersionId, *v.VersionId)
+	}
+}
 func (in *GetObjectAttributesInput) bindEndpointParams(p *EndpointParameters) {
 
 	p.Bucket = in.Bucket
@@ -370,68 +407,105 @@ type GetObjectAttributesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetObjectAttributesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetObjectAttributesOutput)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetObjectAttributesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Checksum != nil {
+		s.WriteStruct(schemas.GetObjectAttributesOutput_Checksum)
+		v.Checksum.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DeleteMarker != nil {
+		s.WriteBool(schemas.GetObjectAttributesOutput_DeleteMarker, *v.DeleteMarker)
+	}
+	if v.ETag != nil {
+		s.WriteString(schemas.GetObjectAttributesOutput_ETag, *v.ETag)
+	}
+	if v.LastModified != nil {
+		s.WriteTime(schemas.GetObjectAttributesOutput_LastModified, *v.LastModified)
+	}
+	if v.ObjectParts != nil {
+		s.WriteStruct(schemas.GetObjectAttributesOutput_ObjectParts)
+		v.ObjectParts.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ObjectSize != nil {
+		s.WriteInt64(schemas.GetObjectAttributesOutput_ObjectSize, *v.ObjectSize)
+	}
+	if v.RequestCharged != "" {
+		s.WriteString(schemas.GetObjectAttributesOutput_RequestCharged, string(v.RequestCharged))
+	}
+	if v.StorageClass != "" {
+		s.WriteString(schemas.GetObjectAttributesOutput_StorageClass, string(v.StorageClass))
+	}
+	if v.VersionId != nil {
+		s.WriteString(schemas.GetObjectAttributesOutput_VersionId, *v.VersionId)
+	}
+}
+func (v *GetObjectAttributesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetObjectAttributesOutput, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetObjectAttributesOutput_Checksum:
+			v.Checksum = &types.Checksum{}
+			return v.Checksum.Deserialize(d)
+		case schemas.GetObjectAttributesOutput_DeleteMarker:
+			v.DeleteMarker = new(bool)
+			return d.ReadBool(schemas.GetObjectAttributesOutput_DeleteMarker, v.DeleteMarker)
+		case schemas.GetObjectAttributesOutput_ETag:
+			v.ETag = new(string)
+			return d.ReadString(schemas.GetObjectAttributesOutput_ETag, v.ETag)
+		case schemas.GetObjectAttributesOutput_LastModified:
+			v.LastModified = new(time.Time)
+			return d.ReadTime(schemas.GetObjectAttributesOutput_LastModified, v.LastModified)
+		case schemas.GetObjectAttributesOutput_ObjectParts:
+			v.ObjectParts = &types.GetObjectAttributesParts{}
+			return v.ObjectParts.Deserialize(d)
+		case schemas.GetObjectAttributesOutput_ObjectSize:
+			v.ObjectSize = new(int64)
+			return d.ReadInt64(schemas.GetObjectAttributesOutput_ObjectSize, v.ObjectSize)
+		case schemas.GetObjectAttributesOutput_RequestCharged:
+			var ev string
+			if err := d.ReadString(schemas.GetObjectAttributesOutput_RequestCharged, &ev); err != nil {
+				return err
+			}
+			v.RequestCharged = types.RequestCharged(ev)
+			return nil
+		case schemas.GetObjectAttributesOutput_StorageClass:
+			var ev string
+			if err := d.ReadString(schemas.GetObjectAttributesOutput_StorageClass, &ev); err != nil {
+				return err
+			}
+			v.StorageClass = types.StorageClass(ev)
+			return nil
+		case schemas.GetObjectAttributesOutput_VersionId:
+			v.VersionId = new(string)
+			return d.ReadString(schemas.GetObjectAttributesOutput_VersionId, v.VersionId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetObjectAttributesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetObjectAttributes, schemas.GetObjectAttributesRequest, schemas.GetObjectAttributesOutput)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsRestxml_serializeOpGetObjectAttributes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetObjectAttributes, schemas.GetObjectAttributesRequest, schemas.GetObjectAttributesOutput), output: &GetObjectAttributesOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsRestxml_deserializeOpGetObjectAttributes{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "GetObjectAttributes"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options, c); err != nil {
-		return err
-	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addSpanRetryLoop(stack, options); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
 	if err = addPutBucketContextMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
 		return err
 	}
 	if err = addIsExpressUserAgent(stack); err != nil {
@@ -443,13 +517,7 @@ func (c *Client) addOperationGetObjectAttributesMiddlewares(stack *middleware.St
 	if err = addOpGetObjectAttributesValidationMiddleware(stack); err != nil {
 		return err
 	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opGetObjectAttributes(options.Region), middleware.Before); err != nil {
-		return err
-	}
 	if err = addMetadataRetrieverMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addGetObjectAttributesUpdateEndpoint(stack, options); err != nil {
@@ -464,6 +532,12 @@ func (c *Client) addOperationGetObjectAttributesMiddlewares(stack *middleware.St
 	if err = disableAcceptEncodingGzip(stack); err != nil {
 		return err
 	}
+	if err = s3cust.HandleResponseErrorWith200Status(stack); err != nil {
+		return err
+	}
+	if err = s3cust.HandleErrorResponseWithoutCode(stack); err != nil {
+		return err
+	}
 	if err = addRequestResponseLogging(stack, options); err != nil {
 		return err
 	}
@@ -471,12 +545,6 @@ func (c *Client) addOperationGetObjectAttributesMiddlewares(stack *middleware.St
 		return err
 	}
 	if err = addSerializeImmutableHostnameBucketMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addInterceptBeforeRetryLoop(stack, options); err != nil {
-		return err
-	}
-	if err = addInterceptAttempt(stack, options); err != nil {
 		return err
 	}
 	if err = addInterceptors(stack, options); err != nil {
@@ -490,14 +558,6 @@ func (v *GetObjectAttributesInput) bucket() (string, bool) {
 		return "", false
 	}
 	return *v.Bucket, true
-}
-
-func newServiceMetadataMiddleware_opGetObjectAttributes(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "GetObjectAttributes",
-	}
 }
 
 // getGetObjectAttributesBucketMember returns a pointer to string denoting a
