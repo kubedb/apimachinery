@@ -9449,6 +9449,7 @@ spec:
                   maxChainLength:
                     default: 24
                     format: int32
+                    maximum: 500
                     minimum: 2
                     type: integer
                   retryConfig:

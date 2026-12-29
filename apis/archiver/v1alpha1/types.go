@@ -80,9 +80,11 @@ type PostgresIncrementalBackupOptions struct {
 	SessionHistoryLimit int32 `json:"sessionHistoryLimit,omitempty"`
 	// MaxChainLength is the number of backups (the full one included) a chain may hold before
 	// the incremental session takes a new full backup instead. Restoring a long chain needs
-	// every backup in it, so keep this small enough for the restore to stay fast.
+	// every backup in it, so keep this small enough for the restore to stay fast. A restore
+	// follows at most 1000 links, so the value is capped well below that.
 	// +kubebuilder:default:=24
 	// +kubebuilder:validation:Minimum:=2
+	// +kubebuilder:validation:Maximum:=500
 	// +optional
 	MaxChainLength *int32 `json:"maxChainLength,omitempty"`
 }
