@@ -263,6 +263,11 @@ spec:
                 type: object
               tde:
                 properties:
+                  ciphers:
+                    items:
+                      type: string
+                    type: array
+                    x-kubernetes-list-type: set
                   extensionName:
                     default: pg_tde
                     type: string
