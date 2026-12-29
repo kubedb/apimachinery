@@ -248,8 +248,9 @@ func (r *RabbitMQ) ValidateDCDR(dataCenters []string, nodes map[string]int32) ([
 	if r.Spec.DisableSecurity {
 		return nil, fmt.Errorf("DC-DR requires authentication: the fence revokes user permissions, so spec.disableSecurity must be false")
 	}
-	if r.Spec.TLS != nil || r.Spec.EnableSSL {
-		return nil, fmt.Errorf("DC-DR does not support spec.tls yet")
+	if r.Spec.EnableSSL && (r.Spec.TLS == nil || r.Spec.TLS.IssuerRef == nil) {
+		// The per-DC certificates carry every data center's slice names and only cert-manager issues them.
+		return nil, fmt.Errorf("DC-DR TLS needs spec.tls.issuerRef")
 	}
 	if r.Spec.StorageType == StorageTypeEphemeral {
 		return nil, fmt.Errorf("DC-DR needs durable storage: the saved permissions of a fenced data center live on the data volume")
