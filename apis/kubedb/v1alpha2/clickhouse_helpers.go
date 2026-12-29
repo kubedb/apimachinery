@@ -70,6 +70,10 @@ func (c ClickhouseApp) Type() appcat.AppType {
 	return appcat.AppType(fmt.Sprintf("%s/%s", kubedb.GroupName, ResourceSingularClickHouse))
 }
 
+// ClickHouseKeeperMinReplicas is the fewest members a KubeDB-managed ClickHouse Keeper runs: a raft quorum that
+// survives the loss of one member.
+const ClickHouseKeeperMinReplicas int32 = 3
+
 func (c *ClickHouse) ResourceKind() string {
 	return ResourceKindClickHouse
 }
@@ -413,7 +417,7 @@ func (c *ClickHouse) SetDefaults(kc client.Client) {
 
 		if c.Spec.ClusterTopology.ClickHouseKeeper != nil && !c.Spec.ClusterTopology.ClickHouseKeeper.ExternallyManaged && c.Spec.ClusterTopology.ClickHouseKeeper.Spec != nil {
 			if c.Spec.ClusterTopology.ClickHouseKeeper.Spec.Replicas == nil {
-				c.Spec.ClusterTopology.ClickHouseKeeper.Spec.Replicas = pointer.Int32P(1)
+				c.Spec.ClusterTopology.ClickHouseKeeper.Spec.Replicas = pointer.Int32P(ClickHouseKeeperMinReplicas)
 			}
 
 			if c.Spec.ClusterTopology.ClickHouseKeeper.Spec.StorageType == "" {
