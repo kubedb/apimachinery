@@ -481,7 +481,49 @@ func (w *ClickHouseCustomWebhook) validateDistributedClickHouse(db *olddbapi.Cli
 	if err := w.DefaultClient.Get(context.TODO(), client.ObjectKey{Name: name}, &pp); err != nil {
 		return nil, err
 	}
-	return validateDCDRClickHouse(db, &pp)
+	warnings, err := validateDCDRClickHouse(db, &pp)
+	if err != nil {
+		return nil, err
+	}
+	keeperName := dcdrKeeperPlacementPolicyName(db)
+	if keeperName == "" || keeperName == name {
+		return warnings, nil
+	}
+	keeperPP := psapi.PlacementPolicy{}
+	if err := w.DefaultClient.Get(context.TODO(), client.ObjectKey{Name: keeperName}, &keeperPP); err != nil {
+		return nil, err
+	}
+	return warnings, validateDCDRClickHouseKeeperPlacement(&pp, &keeperPP)
+}
+
+// dcdrKeeperPlacementPolicyName is the PlacementPolicy named in the Keeper pod template, "" when none.
+func dcdrKeeperPlacementPolicyName(db *olddbapi.ClickHouse) string {
+	ct := db.Spec.ClusterTopology
+	if ct == nil || ct.ClickHouseKeeper == nil || ct.ClickHouseKeeper.Spec == nil || ct.ClickHouseKeeper.Spec.PodTemplate == nil {
+		return ""
+	}
+	if ref := ct.ClickHouseKeeper.Spec.PodTemplate.Spec.PodPlacementPolicy; ref != nil {
+		return ref.Name
+	}
+	return ""
+}
+
+// validateDCDRClickHouseKeeperPlacement checks the Keeper's own PlacementPolicy: when it places clusters,
+// it must place every Member data center of the cluster's policy.
+func validateDCDRClickHouseKeeperPlacement(pp, keeper *psapi.PlacementPolicy) error {
+	if keeper.Spec.ClusterSpreadConstraint == nil || len(keeper.Spec.ClusterSpreadConstraint.DistributionRules) == 0 {
+		return nil
+	}
+	placed := map[string]bool{}
+	for _, r := range keeper.Spec.ClusterSpreadConstraint.DistributionRules {
+		placed[r.ClusterName] = true
+	}
+	for _, r := range pp.Spec.ClusterSpreadConstraint.DistributionRules {
+		if (r.Role == "" || r.Role == psapi.DCRoleMember) && !placed[r.ClusterName] {
+			return fmt.Errorf("the Keeper PlacementPolicy %q has no distributionRule for data center %q of PlacementPolicy %q", keeper.Name, r.ClusterName, pp.Name)
+		}
+	}
+	return nil
 }
 
 // validateDCDRClickHouse checks a DC-DR ClickHouse against its PlacementPolicy.
