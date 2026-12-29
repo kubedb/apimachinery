@@ -4,14 +4,13 @@ package s3
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	internalChecksum "github.com/aws/aws-sdk-go-v2/service/internal/checksum"
 	s3cust "github.com/aws/aws-sdk-go-v2/service/s3/internal/customizations"
+	"github.com/aws/aws-sdk-go-v2/service/s3/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // This operation is not supported for directory buckets.
@@ -118,6 +117,40 @@ type PutObjectRetentionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *PutObjectRetentionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.PutObjectRetentionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *PutObjectRetentionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BypassGovernanceRetention != nil {
+		s.WriteBool(schemas.PutObjectRetentionRequest_BypassGovernanceRetention, *v.BypassGovernanceRetention)
+	}
+	if v.ChecksumAlgorithm != "" {
+		s.WriteString(schemas.PutObjectRetentionRequest_ChecksumAlgorithm, string(v.ChecksumAlgorithm))
+	}
+	if v.ContentMD5 != nil {
+		s.WriteString(schemas.PutObjectRetentionRequest_ContentMD5, *v.ContentMD5)
+	}
+	if v.ExpectedBucketOwner != nil {
+		s.WriteString(schemas.PutObjectRetentionRequest_ExpectedBucketOwner, *v.ExpectedBucketOwner)
+	}
+	if v.Key != nil {
+		s.WriteString(schemas.PutObjectRetentionRequest_Key, *v.Key)
+	}
+	if v.RequestPayer != "" {
+		s.WriteString(schemas.PutObjectRetentionRequest_RequestPayer, string(v.RequestPayer))
+	}
+	if v.Retention != nil {
+		s.WriteStruct(schemas.PutObjectRetentionRequest_Retention)
+		v.Retention.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.VersionId != nil {
+		s.WriteString(schemas.PutObjectRetentionRequest_VersionId, *v.VersionId)
+	}
+}
 func (in *PutObjectRetentionInput) bindEndpointParams(p *EndpointParameters) {
 
 	p.Bucket = in.Bucket
@@ -141,68 +174,49 @@ type PutObjectRetentionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *PutObjectRetentionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.PutObjectRetentionOutput)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *PutObjectRetentionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.RequestCharged != "" {
+		s.WriteString(schemas.PutObjectRetentionOutput_RequestCharged, string(v.RequestCharged))
+	}
+}
+func (v *PutObjectRetentionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.PutObjectRetentionOutput, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.PutObjectRetentionOutput_RequestCharged:
+			var ev string
+			if err := d.ReadString(schemas.PutObjectRetentionOutput_RequestCharged, &ev); err != nil {
+				return err
+			}
+			v.RequestCharged = types.RequestCharged(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationPutObjectRetentionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.PutObjectRetention, schemas.PutObjectRetentionRequest, schemas.PutObjectRetentionOutput)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsRestxml_serializeOpPutObjectRetention{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.PutObjectRetention, schemas.PutObjectRetentionRequest, schemas.PutObjectRetentionOutput), output: &PutObjectRetentionOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsRestxml_deserializeOpPutObjectRetention{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "PutObjectRetention"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options, c); err != nil {
-		return err
-	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addSpanRetryLoop(stack, options); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
 	if err = addPutBucketContextMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
 		return err
 	}
 	if err = addIsExpressUserAgent(stack); err != nil {
@@ -217,13 +231,7 @@ func (c *Client) addOperationPutObjectRetentionMiddlewares(stack *middleware.Sta
 	if err = addOpPutObjectRetentionValidationMiddleware(stack); err != nil {
 		return err
 	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opPutObjectRetention(options.Region), middleware.Before); err != nil {
-		return err
-	}
 	if err = addMetadataRetrieverMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addPutObjectRetentionInputChecksumMiddlewares(stack, options); err != nil {
@@ -241,6 +249,12 @@ func (c *Client) addOperationPutObjectRetentionMiddlewares(stack *middleware.Sta
 	if err = disableAcceptEncodingGzip(stack); err != nil {
 		return err
 	}
+	if err = s3cust.HandleResponseErrorWith200Status(stack); err != nil {
+		return err
+	}
+	if err = s3cust.HandleErrorResponseWithoutCode(stack); err != nil {
+		return err
+	}
 	if err = addRequestResponseLogging(stack, options); err != nil {
 		return err
 	}
@@ -251,12 +265,6 @@ func (c *Client) addOperationPutObjectRetentionMiddlewares(stack *middleware.Sta
 		return err
 	}
 	if err = s3cust.AddExpressDefaultChecksumMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addInterceptBeforeRetryLoop(stack, options); err != nil {
-		return err
-	}
-	if err = addInterceptAttempt(stack, options); err != nil {
 		return err
 	}
 	if err = addInterceptors(stack, options); err != nil {
@@ -270,14 +278,6 @@ func (v *PutObjectRetentionInput) bucket() (string, bool) {
 		return "", false
 	}
 	return *v.Bucket, true
-}
-
-func newServiceMetadataMiddleware_opPutObjectRetention(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "PutObjectRetention",
-	}
 }
 
 // getPutObjectRetentionRequestAlgorithmMember gets the request checksum algorithm

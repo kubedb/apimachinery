@@ -2,9 +2,13 @@ package azure
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
 	"net/url"
 
-	az "github.com/Azure/azure-sdk-for-go/storage"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob"
+
 	"gomodules.xyz/stow"
 )
 
@@ -60,7 +64,7 @@ func init() {
 	stow.Register(Kind, makefn, kindfn, validatefn)
 }
 
-func newBlobStorageClient(cfg stow.Config) (*az.BlobStorageClient, error) {
+func newBlobStorageClient(cfg stow.Config) (*azblob.Client, error) {
 	acc, ok := cfg.Config(ConfigAccount)
 	if !ok {
 		return nil, errors.New("missing account id")
@@ -69,10 +73,21 @@ func newBlobStorageClient(cfg stow.Config) (*az.BlobStorageClient, error) {
 	if !ok {
 		return nil, errors.New("missing auth key")
 	}
-	basicClient, err := az.NewBasicClient(acc, key)
+	return newBlobClient(fmt.Sprintf("https://%s.blob.core.windows.net/", acc), acc, key)
+}
+
+// newBlobClient authenticates with the account's shared key against the blob
+// service at serviceURL. Split from newBlobStorageClient so tests can aim it at
+// an emulator.
+func newBlobClient(serviceURL, acc, key string) (*azblob.Client, error) {
+	cred, err := azblob.NewSharedKeyCredential(acc, key)
 	if err != nil {
 		return nil, errors.New("bad credentials")
 	}
-	client := basicClient.GetBlobService()
-	return &client, err
+	// Ride on http.DefaultTransport like the previous storage library did,
+	// instead of azcore's private transport, so that callers (and the shared
+	// test suite) managing idle connections there keep working.
+	return azblob.NewClientWithSharedKeyCredential(serviceURL, cred, &azblob.ClientOptions{
+		ClientOptions: azcore.ClientOptions{Transport: &http.Client{}},
+	})
 }

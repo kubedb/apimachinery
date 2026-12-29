@@ -1,5 +1,101 @@
 # Release History
 
+## 1.24.1 (2026-12-07)
+
+### Bugs Fixed
+
+* Fixed negative `policy.RetryOptions.RetryDelay` values using `MaxRetryDelay` instead of retrying without delay.
+* Fixed `ResponseError` allocating memory quadratic in the nesting depth of a deeply nested JSON error body. Bodies nested more than 32 levels deep are now included verbatim instead of pretty-printed.
+
+### Other Changes
+
+* Upgraded dependencies.
+
+## 1.24.0 (2026-11-02)
+
+### Features Added
+
+* Added `tracing.WrapTracer` to decorate a tracer while preserving attribute override ordering.
+* Added supporting infrastructure for SSE responses.  This includes streaming types, runtime support, and fakes.
+* Added `arm.ResourceID.ValidateResourceTypeChain` to validate complete resource-type ancestry.
+
+### Bugs Fixed
+
+* Client tracing spans now redact the request URL in error descriptions using the pipeline's query parameter allow list.
+* Retry logging now uses the pipeline's query parameter allow list and redacts request URLs in errors.
+
+### Other Changes
+
+* Upgraded to Go 1.26.0.
+* Upgraded dependencies.
+
+## 1.23.3 (2026-10-06)
+
+### Bugs Fixed
+
+* Fixed `arm.ResourceID.Location` being empty when the `locations` segment uses different casing.
+
+### Other Changes
+
+* Added `azure-deprecating` to the default set of allowed (non-redacted) response headers for logging.
+* Replaced internal default HTTP client with the one from `sdk/internal`.
+
+## 1.23.2 (2026-09-28)
+
+### Bugs Fixed
+
+* Fixed unmarshalling `datetime.RFC7231` to use a fixed `GMT` zone.
+
+## 1.23.1 (2026-08-27)
+
+### Other Changes
+
+* Upgraded dependencies.
+
+## 1.23.0 (2026-08-11)
+
+### Features Added
+
+* Helper method `runtime.NewRequestForNextLink` for creating requests for pageable operations that uses a next link.  It handles absolute and relative next links.
+
+### Bugs Fixed
+
+* Fixed an issue where `runtime.Pager[T].More` could return `true` indefinitely after `NextPage` failed to retrieve the first page, causing `for pager.More()` loops to spin. After a page fetch returns an error the `Pager` now enters a terminal state: `More` returns `false` and subsequent `NextPage` calls return the same error without invoking the fetcher again.
+
+## 1.22.0 (2026-06-04)
+
+### Features Added
+
+* Added type `datetime.RFC7231` for date/time values in RFC 1123 format with a fixed GMT timezone.
+
+### Other Changes
+
+* Upgraded dependencies.
+
+## 1.21.1 (2026-04-16)
+
+### Bugs Fixed
+
+* Fixed an issue in `ResponseError.Error()` where the request URL path was being logged unescaped.
+* Redact query parameters when logging errors.
+* For `runtime.JoinPaths`, don't add a slash between root and paths when `paths` starts with `?` (query string).
+
+### Other Changes
+
+* Upgraded to Go 1.25.0.
+* Upgraded dependencies.
+
+## 1.21.0 (2026-01-12)
+
+### Features Added
+
+* Added `runtime/datetime` package which provides specialized time type wrappers for serializing and deserializing
+time values in various formats used by Azure services.
+
+### Other Changes
+
+* Aligned `cloud.AzureGovernment` and `cloud.AzureChina` audience values with Azure CLI
+
 ## 1.20.0 (2025-11-06)
 
 ### Features Added

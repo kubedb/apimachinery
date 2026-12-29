@@ -1,6 +1,7 @@
 package s3
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/url"
@@ -8,9 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/service/s3"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/pkg/errors"
+
 	"gomodules.xyz/stow"
 )
 
@@ -25,7 +28,7 @@ type item struct {
 	// Container information is required by a few methods.
 	container *container
 	// A client is needed to make requests.
-	client *s3.S3
+	client *s3.Client
 	// properties represent the characteristics of the file. Name, Etag, etc.
 	properties properties
 	infoOnce   sync.Once
@@ -36,12 +39,12 @@ type item struct {
 }
 
 type properties struct {
-	ETag         *string    `type:"string"`
-	Key          *string    `min:"1" type:"string"`
-	LastModified *time.Time `type:"timestamp" timestampFormat:"iso8601"`
-	Owner        *s3.Owner  `type:"structure"`
-	Size         *int64     `type:"integer"`
-	StorageClass *string    `type:"string" enum:"ObjectStorageClass"`
+	ETag         *string      `type:"string"`
+	Key          *string      `min:"1" type:"string"`
+	LastModified *time.Time   `type:"timestamp" timestampFormat:"iso8601"`
+	Owner        *types.Owner `type:"structure"`
+	Size         *int64       `type:"integer"`
+	StorageClass *string      `type:"string" enum:"ObjectStorageClass"`
 	Metadata     map[string]interface{}
 }
 
@@ -88,7 +91,7 @@ func (i *item) Open() (io.ReadCloser, error) {
 		Key:    aws.String(i.ID()),
 	}
 
-	response, err := i.client.GetObject(params)
+	response, err := i.client.GetObject(context.TODO(), params)
 	if err != nil {
 		return nil, errors.Wrap(err, "Open, getting the object")
 	}
@@ -166,7 +169,7 @@ func (i *item) Tags() (map[string]interface{}, error) {
 			Key:    aws.String(i.ID()),
 		}
 
-		res, err := i.client.GetObjectTagging(params)
+		res, err := i.client.GetObjectTagging(context.TODO(), params)
 		if err != nil {
 			if strings.Contains(err.Error(), "NoSuchKey") {
 				i.tagsErr = stow.ErrNotFound
@@ -178,7 +181,7 @@ func (i *item) Tags() (map[string]interface{}, error) {
 
 		i.tags = make(map[string]interface{})
 		for _, t := range res.TagSet {
-			i.tags[*t.Key] = *t.Value
+			i.tags[aws.ToString(t.Key)] = aws.ToString(t.Value)
 		}
 	})
 
@@ -194,7 +197,7 @@ func (i *item) OpenRange(start, end uint64) (io.ReadCloser, error) {
 		Range:  aws.String(fmt.Sprintf("bytes=%d-%d", start, end)),
 	}
 
-	response, err := i.client.GetObject(params)
+	response, err := i.client.GetObject(context.TODO(), params)
 	if err != nil {
 		return nil, errors.Wrap(err, "Open, getting the object")
 	}

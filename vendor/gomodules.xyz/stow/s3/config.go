@@ -1,20 +1,23 @@
 package s3
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
-	"io/ioutil"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"strings"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/credentials"
-	"github.com/aws/aws-sdk-go/aws/session"
-	"github.com/aws/aws-sdk-go/service/s3"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/pkg/errors"
+
 	"gomodules.xyz/stow"
 )
 
@@ -135,8 +138,11 @@ func init() {
 	stow.Register(Kind, makefn, kindfn, validatefn)
 }
 
-// Attempts to create a session based on the information given.
-func newS3Client(config stow.Config, region string) (client *s3.S3, endpoint string, err error) {
+// maxAttempts mirrors the aws-sdk-go v1 service default of 3 retries (4 attempts in total).
+const maxAttempts = 4
+
+// Attempts to create a client based on the information given.
+func newS3Client(config stow.Config, region string) (client *s3.Client, endpoint string, err error) {
 	authType, _ := config.Config(ConfigAuthType)
 	accessKeyID, _ := config.Config(ConfigAccessKeyID)
 	secretKey, _ := config.Config(ConfigSecretKey)
@@ -146,73 +152,95 @@ func newS3Client(config stow.Config, region string) (client *s3.S3, endpoint str
 		authType = authTypeAccessKey
 	}
 
-	awsConfig := aws.NewConfig().
-		WithHTTPClient(new(http.Client)).
-		WithMaxRetries(aws.UseServiceDefaultRetries).
-		WithLogger(aws.NewDefaultLogger()).
-		WithLogLevel(aws.LogOff).
-		WithSleepDelay(time.Sleep)
+	// Every client gets its own http.Client, so that a transport (CA pool,
+	// connection pool) is never shared between services.
+	httpClient := new(http.Client)
 
 	if region == "" {
 		region, _ = config.Config(ConfigRegion)
 	}
-	if region != "" {
-		awsConfig.WithRegion(region)
-	} else {
-		awsConfig.WithRegion("us-east-1")
+	if region == "" {
+		region = "us-east-1"
 	}
 
+	loadOpts := []func(*awsconfig.LoadOptions) error{
+		awsconfig.WithHTTPClient(httpClient),
+		awsconfig.WithRegion(region),
+		awsconfig.WithRetryMaxAttempts(maxAttempts),
+	}
 	if authType == authTypeAccessKey {
-		awsConfig.WithCredentials(credentials.NewStaticCredentials(accessKeyID, secretKey, ""))
+		loadOpts = append(loadOpts, awsconfig.WithCredentialsProvider(
+			credentials.NewStaticCredentialsProvider(accessKeyID, secretKey, "")))
 	}
 
-	endpoint, ok := config.Config(ConfigEndpoint)
-	if ok {
-		awsConfig.WithEndpoint(endpoint).
-			WithS3ForcePathStyle(true)
-	}
+	endpoint, endpointSet := config.Config(ConfigEndpoint)
 
-	disableSSL, ok := config.Config(ConfigDisableSSL)
-	if ok && disableSSL == "true" {
-		awsConfig.WithDisableSSL(true)
+	disableSSL := false
+	if v, ok := config.Config(ConfigDisableSSL); ok && v == "true" {
+		disableSSL = true
 	}
 
 	cacertData, ok := config.Config(ConfigCACertData)
 	if ok {
-		awsConfig.HTTPClient.Transport, err = newSecureTransport([]byte(cacertData))
+		httpClient.Transport, err = newSecureTransport([]byte(cacertData))
 		if err != nil {
 			return nil, "", err
 		}
 	} else {
 		cacertFile, ok := config.Config(ConfigCACertFile)
 		if ok {
-			cacert, err := ioutil.ReadFile(cacertFile)
+			cacert, err := os.ReadFile(cacertFile)
 			if err != nil {
 				return nil, "", errors.Errorf("unable to read root certificate: %v", err)
 			}
-			awsConfig.HTTPClient.Transport, err = newSecureTransport(cacert)
+			httpClient.Transport, err = newSecureTransport(cacert)
 			if err != nil {
 				return nil, "", err
 			}
 		}
 	}
 
-	sess, err := session.NewSession(awsConfig)
+	awsCfg, err := awsconfig.LoadDefaultConfig(context.Background(), loadOpts...)
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to create S3 session. Reason: %s", err)
 	}
-	if sess == nil {
-		return nil, "", errors.New("creating the S3 session")
-	}
-
-	s3Client := s3.New(sess)
 
 	usev2, ok := config.Config(ConfigV2Signing)
-	if ok && usev2 == "true" {
-		setv2Handlers(s3Client)
-	}
+	useV2Signing := ok && usev2 == "true"
+
+	s3Client := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
+		if endpointSet {
+			// aws-sdk-go v1 accepted a bare host:port and picked the scheme from
+			// disable_ssl, v2 needs the scheme spelled out.
+			o.BaseEndpoint = aws.String(endpointWithScheme(endpoint, disableSSL))
+			o.UsePathStyle = true
+		}
+		if disableSSL {
+			o.EndpointOptions.DisableHTTPS = true
+		}
+		// aws-sdk-go v1 never sent checksums unless an operation demanded them.
+		// v2 defaults to CRC32 trailers on every upload, which s3-compatible
+		// stores (minio, ceph, ...) commonly reject.
+		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
+		o.ResponseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
+		if useV2Signing {
+			o.HTTPSignerV4 = v2Signer{}
+		}
+	})
 
 	return s3Client, endpoint, nil
+}
+
+// endpointWithScheme adds http:// or https:// to an endpoint that has none,
+// like aws-sdk-go v1 did.
+func endpointWithScheme(endpoint string, disableSSL bool) string {
+	if strings.Contains(endpoint, "://") {
+		return endpoint
+	}
+	if disableSSL {
+		return "http://" + endpoint
+	}
+	return "https://" + endpoint
 }
 
 func newSecureTransport(cacert []byte) (http.RoundTripper, error) {
@@ -225,7 +253,6 @@ func newSecureTransport(cacert []byte) (http.RoundTripper, error) {
 		DialContext: (&net.Dialer{
 			Timeout:   30 * time.Second,
 			KeepAlive: 30 * time.Second,
-			DualStack: true,
 		}).DialContext,
 		MaxIdleConns:          100,
 		MaxIdleConnsPerHost:   100,

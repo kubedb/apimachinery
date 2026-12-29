@@ -3,21 +3,18 @@
 package s3
 
 import (
-	"bytes"
 	"context"
-	"encoding/xml"
 	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	s3cust "github.com/aws/aws-sdk-go-v2/service/s3/internal/customizations"
+	"github.com/aws/aws-sdk-go-v2/service/s3/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	smithy "github.com/aws/smithy-go"
-	smithyxml "github.com/aws/smithy-go/encoding/xml"
-	smithyio "github.com/aws/smithy-go/io"
 	"github.com/aws/smithy-go/middleware"
 	"github.com/aws/smithy-go/ptr"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"io"
+	"strings"
 )
 
 // Using the GetBucketLocation operation is no longer a best practice. To return
@@ -103,6 +100,17 @@ type GetBucketLocationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetBucketLocationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetBucketLocationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetBucketLocationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ExpectedBucketOwner != nil {
+		s.WriteString(schemas.GetBucketLocationRequest_ExpectedBucketOwner, *v.ExpectedBucketOwner)
+	}
+}
 func (in *GetBucketLocationInput) bindEndpointParams(p *EndpointParameters) {
 
 	p.Bucket = in.Bucket
@@ -126,71 +134,52 @@ type GetBucketLocationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetBucketLocationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetBucketLocationOutput)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetBucketLocationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LocationConstraint != "" {
+		s.WriteString(schemas.GetBucketLocationOutput_LocationConstraint, string(v.LocationConstraint))
+	}
+}
+func (v *GetBucketLocationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetBucketLocationOutput, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetBucketLocationOutput_LocationConstraint:
+			var ev string
+			if err := d.ReadString(schemas.GetBucketLocationOutput_LocationConstraint, &ev); err != nil {
+				return err
+			}
+			v.LocationConstraint = types.BucketLocationConstraint(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetBucketLocationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetBucketLocation, schemas.GetBucketLocationRequest, schemas.GetBucketLocationOutput)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsRestxml_serializeOpGetBucketLocation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetBucketLocation, schemas.GetBucketLocationRequest, schemas.GetBucketLocationOutput), output: &GetBucketLocationOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsRestxml_deserializeOpGetBucketLocation{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "GetBucketLocation"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options, c); err != nil {
-		return err
-	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addSpanRetryLoop(stack, options); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
 	if err = swapDeserializerHelper(stack); err != nil {
 		return err
 	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
 	if err = addPutBucketContextMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
 		return err
 	}
 	if err = addIsExpressUserAgent(stack); err != nil {
@@ -202,13 +191,7 @@ func (c *Client) addOperationGetBucketLocationMiddlewares(stack *middleware.Stac
 	if err = addOpGetBucketLocationValidationMiddleware(stack); err != nil {
 		return err
 	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opGetBucketLocation(options.Region), middleware.Before); err != nil {
-		return err
-	}
 	if err = addMetadataRetrieverMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addGetBucketLocationUpdateEndpoint(stack, options); err != nil {
@@ -223,6 +206,12 @@ func (c *Client) addOperationGetBucketLocationMiddlewares(stack *middleware.Stac
 	if err = disableAcceptEncodingGzip(stack); err != nil {
 		return err
 	}
+	if err = s3cust.HandleResponseErrorWith200Status(stack); err != nil {
+		return err
+	}
+	if err = s3cust.HandleErrorResponseWithoutCode(stack); err != nil {
+		return err
+	}
 	if err = addRequestResponseLogging(stack, options); err != nil {
 		return err
 	}
@@ -232,72 +221,64 @@ func (c *Client) addOperationGetBucketLocationMiddlewares(stack *middleware.Stac
 	if err = addSerializeImmutableHostnameBucketMiddleware(stack, options); err != nil {
 		return err
 	}
-	if err = addInterceptBeforeRetryLoop(stack, options); err != nil {
-		return err
-	}
-	if err = addInterceptAttempt(stack, options); err != nil {
-		return err
-	}
 	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
 }
 
-type awsRestxml_deserializeOpGetBucketLocation_custom struct {
+type getBucketLocationDeserializer struct {
+	delegate middleware.DeserializeMiddleware
 }
 
-func (*awsRestxml_deserializeOpGetBucketLocation_custom) ID() string {
+func (*getBucketLocationDeserializer) ID() string {
 	return "OperationDeserializer"
 }
 
-func (m *awsRestxml_deserializeOpGetBucketLocation_custom) HandleDeserialize(ctx context.Context, in middleware.DeserializeInput, next middleware.DeserializeHandler) (
-	out middleware.DeserializeOutput, metadata middleware.Metadata, err error,
+func (m *getBucketLocationDeserializer) HandleDeserialize(
+	ctx context.Context, in middleware.DeserializeInput, next middleware.DeserializeHandler,
+) (
+	middleware.DeserializeOutput, middleware.Metadata, error,
 ) {
-	out, metadata, err = next.HandleDeserialize(ctx, in)
-	if err != nil {
-		return out, metadata, err
-	}
-
-	response, ok := out.RawResponse.(*smithyhttp.Response)
-	if !ok {
-		return out, metadata, &smithy.DeserializationError{Err: fmt.Errorf("unknown transport type %T", out.RawResponse)}
-	}
-
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return out, metadata, awsRestxml_deserializeOpErrorGetBucketLocation(response, &metadata)
-	}
-	output := &GetBucketLocationOutput{}
-	out.Result = output
-
-	var buff [1024]byte
-	ringBuffer := smithyio.NewRingBuffer(buff[:])
-	body := io.TeeReader(response.Body, ringBuffer)
-	rootDecoder := xml.NewDecoder(body)
-	decoder := smithyxml.WrapNodeDecoder(rootDecoder, xml.StartElement{})
-	err = awsRestxml_deserializeOpDocumentGetBucketLocationOutput(&output, decoder)
-	if err == io.EOF {
-		err = nil
-	}
-	if err != nil {
-		var snapshot bytes.Buffer
-		io.Copy(&snapshot, ringBuffer)
-		return out, metadata, &smithy.DeserializationError{
-			Err:      fmt.Errorf("failed to decode response body, %w", err),
-			Snapshot: snapshot.Bytes(),
+	return m.delegate.HandleDeserialize(ctx, in, middleware.DeserializeHandlerFunc(func(
+		ctx context.Context, in middleware.DeserializeInput,
+	) (
+		middleware.DeserializeOutput, middleware.Metadata, error,
+	) {
+		out, md, err := next.HandleDeserialize(ctx, in)
+		if err != nil {
+			return out, md, err
 		}
-	}
 
-	return out, metadata, err
+		resp, ok := out.RawResponse.(*smithyhttp.Response)
+		if !ok || resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return out, md, nil
+		}
+
+		resp.Body = struct {
+			io.Reader
+			io.Closer
+		}{
+			io.MultiReader(
+				strings.NewReader("<LocationConstraint>"),
+				resp.Body,
+				strings.NewReader("</LocationConstraint>"),
+			),
+			resp.Body,
+		}
+		return out, md, nil
+	}))
 }
 
-// Helper to swap in a custom deserializer
+// Helper to wrap the standard deserializer
 func swapDeserializerHelper(stack *middleware.Stack) error {
-	_, err := stack.Deserialize.Swap("OperationDeserializer", &awsRestxml_deserializeOpGetBucketLocation_custom{})
-	if err != nil {
-		return err
+	m, ok := stack.Deserialize.Get("OperationDeserializer")
+	if !ok {
+		return fmt.Errorf("OperationDeserializer middleware not found")
 	}
-	return nil
+
+	_, err := stack.Deserialize.Swap("OperationDeserializer", &getBucketLocationDeserializer{delegate: m})
+	return err
 }
 
 func (v *GetBucketLocationInput) bucket() (string, bool) {
@@ -305,14 +286,6 @@ func (v *GetBucketLocationInput) bucket() (string, bool) {
 		return "", false
 	}
 	return *v.Bucket, true
-}
-
-func newServiceMetadataMiddleware_opGetBucketLocation(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "GetBucketLocation",
-	}
 }
 
 // getGetBucketLocationBucketMember returns a pointer to string denoting a

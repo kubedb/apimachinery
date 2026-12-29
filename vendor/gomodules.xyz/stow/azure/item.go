@@ -1,21 +1,25 @@
 package azure
 
 import (
+	"context"
 	"io"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
-	az "github.com/Azure/azure-sdk-for-go/storage"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blob"
 	"github.com/pkg/errors"
+
 	"gomodules.xyz/stow"
 )
 
 type item struct {
 	id         string
 	container  *container
-	client     *az.BlobStorageClient
-	properties az.BlobProperties
+	client     *azblob.Client
+	properties properties
 	url        url.URL
 	metadata   map[string]interface{}
 	infoOnce   sync.Once
@@ -36,26 +40,29 @@ func (i *item) Name() string {
 }
 
 func (i *item) URL() *url.URL {
-	u := i.client.GetContainerReference(i.container.id).GetBlobReference(i.id).GetURL()
-	url, _ := url.Parse(u)
+	url, _ := url.Parse(i.container.blobURL(i.id))
 	url.Scheme = "azure"
 	return url
 }
 
 func (i *item) Size() (int64, error) {
-	return i.properties.ContentLength, nil
+	return i.properties.contentLength, nil
 }
 
 func (i *item) Open() (io.ReadCloser, error) {
-	return i.client.GetContainerReference(i.container.id).GetBlobReference(i.id).Get(nil)
+	res, err := i.client.DownloadStream(context.Background(), i.container.id, i.id, nil)
+	if err != nil {
+		return nil, err
+	}
+	return res.Body, nil
 }
 
 func (i *item) ETag() (string, error) {
-	return i.properties.Etag, nil
+	return i.properties.etag, nil
 }
 
 func (i *item) LastMod() (time.Time, error) {
-	return time.Time(i.properties.LastModified), nil
+	return i.properties.lastModified, nil
 }
 
 func (i *item) Metadata() (map[string]interface{}, error) {
@@ -70,14 +77,19 @@ func (i *item) Metadata() (map[string]interface{}, error) {
 func (i *item) ensureInfo() error {
 	if i.metadata == nil {
 		i.infoOnce.Do(func() {
-			blob := i.client.GetContainerReference(i.container.Name()).GetBlobReference(i.Name())
-			infoErr := blob.GetMetadata(nil)
+			res, infoErr := i.container.blobClient(i.id).GetProperties(context.Background(), nil)
 			if infoErr != nil {
 				i.infoErr = infoErr
 				return
 			}
 
-			mdParsed, infoErr := parseMetadata(blob.Metadata)
+			// Azure hands keys back with whatever case the transport gave them,
+			// the storage library of old lowercased them and so do we.
+			md := make(map[string]string, len(res.Metadata))
+			for k, v := range res.Metadata {
+				md[strings.ToLower(k)] = str(v)
+			}
+			mdParsed, infoErr := parseMetadata(md)
 			if infoErr != nil {
 				i.infoErr = infoErr
 				return
@@ -98,13 +110,13 @@ func (i *item) getInfo() (stow.Item, error) {
 }
 
 // OpenRange opens the item for reading starting at byte start and ending
-// at byte end.
+// at byte end (inclusive).
 func (i *item) OpenRange(start, end uint64) (io.ReadCloser, error) {
-	opts := &az.GetBlobRangeOptions{
-		Range: &az.BlobRange{
-			Start: start,
-			End:   end,
-		},
+	res, err := i.client.DownloadStream(context.Background(), i.container.id, i.id, &blob.DownloadStreamOptions{
+		Range: blob.HTTPRange{Offset: int64(start), Count: int64(end-start) + 1},
+	})
+	if err != nil {
+		return nil, err
 	}
-	return i.client.GetContainerReference(i.container.id).GetBlobReference(i.id).GetRange(opts)
+	return res.Body, nil
 }

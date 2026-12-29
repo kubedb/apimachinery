@@ -6,11 +6,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/awserr"
-	"github.com/aws/aws-sdk-go/service/s3"
-	"github.com/aws/aws-sdk-go/service/s3/s3manager"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/feature/s3/manager"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/pkg/errors"
+
 	"gomodules.xyz/stow"
 )
 
@@ -18,7 +18,7 @@ import (
 type location struct {
 	config         stow.Config
 	customEndpoint string
-	client         *s3.S3
+	client         *s3.Client
 }
 
 // CreateContainer creates a new container, in this case an S3 bucket.
@@ -29,7 +29,7 @@ func (l *location) CreateContainer(containerName string) (stow.Container, error)
 		Bucket: aws.String(containerName), // required
 	}
 
-	_, err := l.client.CreateBucket(createBucketParams)
+	_, err := l.client.CreateBucket(context.TODO(), createBucketParams)
 	if err != nil {
 		return nil, errors.Wrap(err, "CreateContainer, creating the bucket")
 	}
@@ -56,8 +56,7 @@ func (l *location) CreateContainer(containerName string) (stow.Container, error)
 // also check the credentials on every new instance... Tabled for later.
 func (l *location) Containers(prefix, cursor string, count int) ([]stow.Container, string, error) {
 	// Response returns exported Owner(*s3.Owner) and Bucket(*s3.[]Bucket)
-	var params *s3.ListBucketsInput
-	bucketList, err := l.client.ListBuckets(params)
+	bucketList, err := l.client.ListBuckets(context.TODO(), &s3.ListBucketsInput{})
 	if err != nil {
 		return nil, "", errors.Wrap(err, "Containers, listing the buckets")
 	}
@@ -66,7 +65,7 @@ func (l *location) Containers(prefix, cursor string, count int) ([]stow.Containe
 	if cursor != stow.CursorStart {
 		ok := false
 		for i, b := range bucketList.Buckets {
-			if *b.Name == cursor {
+			if aws.ToString(b.Name) == cursor {
 				ok = true
 				bucketList.Buckets = bucketList.Buckets[i:]
 				break
@@ -90,11 +89,11 @@ func (l *location) Containers(prefix, cursor string, count int) ([]stow.Containe
 	var containers []stow.Container
 	for _, bucket := range bucketList.Buckets {
 		if len(containers) == count {
-			cursor = *bucket.Name
+			cursor = aws.ToString(bucket.Name)
 			break
 		}
 
-		if !strings.HasPrefix(*bucket.Name, prefix) {
+		if !strings.HasPrefix(aws.ToString(bucket.Name), prefix) {
 			continue
 		}
 
@@ -103,16 +102,16 @@ func (l *location) Containers(prefix, cursor string, count int) ([]stow.Containe
 		bucketRegion := region
 		if !endpointSet && endpoint == "" {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			bucketRegion, err = s3manager.GetBucketRegionWithClient(ctx, l.client, *bucket.Name)
+			bucketRegion, err = manager.GetBucketRegion(ctx, l.client, aws.ToString(bucket.Name))
 			cancel()
 			if err != nil {
-				if aerr, ok := err.(awserr.Error); ok && aerr.Code() == "NotFound" {
+				if isNotFound(err) {
 					// sometimes buckets will still show up int eh ListBuckets results after
 					// being deleted, but will 404 when determining the region. Use this as a
 					// strong signal that the bucket has been deleted.
 					continue
 				}
-				return nil, "", errors.Wrapf(err, "Containers, getting bucket region for: %s", *bucket.Name)
+				return nil, "", errors.Wrapf(err, "Containers, getting bucket region for: %s", aws.ToString(bucket.Name))
 			}
 			if regionSet && region != "" && bucketRegion != region {
 				continue
@@ -125,7 +124,7 @@ func (l *location) Containers(prefix, cursor string, count int) ([]stow.Containe
 		}
 
 		newContainer := &container{
-			name:           *(bucket.Name),
+			name:           aws.ToString(bucket.Name),
 			client:         client,
 			region:         bucketRegion,
 			customEndpoint: l.customEndpoint,
@@ -146,6 +145,10 @@ func (l *location) Close() error {
 // Container retrieves a stow.Container based on its name which must be
 // exact.
 func (l *location) Container(id string) (stow.Container, error) {
+	// aws-sdk-go v1 rejected this client side, v2 would send a request for "/".
+	if id == "" {
+		return nil, errors.New("GetBucketLocation: InvalidParameter: minimum field size of 1, GetBucketLocationInput.Bucket")
+	}
 	client := l.client
 	bucketRegion, _ := l.config.Config(ConfigRegion)
 
@@ -153,7 +156,7 @@ func (l *location) Container(id string) (stow.Container, error) {
 	// does not support s3session.GetBucketRegion().
 	if endpoint, endpointSet := l.config.Config(ConfigEndpoint); !endpointSet && endpoint == "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		bucketRegion, _ = s3manager.GetBucketRegionWithClient(ctx, l.client, id)
+		bucketRegion, _ = manager.GetBucketRegion(ctx, l.client, id)
 		cancel()
 
 		var err error
@@ -167,9 +170,9 @@ func (l *location) Container(id string) (stow.Container, error) {
 		Bucket: aws.String(id),
 	}
 
-	_, err := client.GetBucketLocation(params)
+	_, err := client.GetBucketLocation(context.TODO(), params)
 	if err != nil {
-		if aerr, ok := err.(awserr.Error); ok && aerr.Code() == "NoSuchBucket" {
+		if isAPIErrorCode(err, "NoSuchBucket") {
 			return nil, stow.ErrNotFound
 		}
 
@@ -192,7 +195,7 @@ func (l *location) RemoveContainer(id string) error {
 		Bucket: aws.String(id),
 	}
 
-	_, err := l.client.DeleteBucket(params)
+	_, err := l.client.DeleteBucket(context.TODO(), params)
 	if err != nil {
 		return errors.Wrap(err, "RemoveContainer, deleting the bucket")
 	}
@@ -201,53 +204,18 @@ func (l *location) RemoveContainer(id string) error {
 }
 
 // ItemByURL retrieves a stow.Item by parsing the URL, in this
-// case an item is an object.
+// case an item is an object. See parseItemURL for the accepted forms.
 func (l *location) ItemByURL(url *url.URL) (stow.Item, error) {
-	if l.customEndpoint == "" {
-		genericURL := []string{"https://s3-", ".amazonaws.com/"}
-
-		// Remove genericURL[0] from URL:
-		// url = <genericURL[0]><region><genericURL[1]><bucket name><object path>
-		firstCut := strings.Replace(url.Path, genericURL[0], "", 1)
-
-		// find first dot so that we could extract region.
-		dotIndex := strings.Index(firstCut, ".")
-
-		// region of the s3 bucket.
-		region := firstCut[0:dotIndex]
-
-		// Remove <region><genericURL[1]> from
-		// <region><genericURL[1]><bucket name><object path>
-		secondCut := strings.Replace(firstCut, region+genericURL[1], "", 1)
-
-		// Get the index of the first slash to get the end of the bucket name.
-		firstSlash := strings.Index(secondCut, "/")
-
-		// Grab bucket name
-		bucketName := secondCut[:firstSlash]
-
-		// Everything afterwards pertains to object.
-		objectPath := secondCut[firstSlash+1:]
-
-		// Get the container by bucket name.
-		cont, err := l.Container(bucketName)
-		if err != nil {
-			return nil, errors.Wrapf(err, "ItemByURL, getting container by the bucketname %s", bucketName)
-		}
-
-		// Get the item by object name.
-		it, err := cont.Item(objectPath)
-		if err != nil {
-			return nil, errors.Wrapf(err, "ItemByURL, getting item by object name %s", objectPath)
-		}
-
-		return it, err
+	var endpoint string
+	if l.customEndpoint != "" {
+		disableSSL, _ := l.config.Config(ConfigDisableSSL)
+		endpoint = endpointWithScheme(l.customEndpoint, disableSSL == "true")
 	}
 
-	// url looks like this: s3://<containerName>/<itemName>
-	// example: s3://graymeta-demo/DPtest.txt
-	containerName := url.Host
-	itemName := strings.TrimPrefix(url.Path, "/")
+	containerName, itemName, err := parseItemURL(url, endpoint)
+	if err != nil {
+		return nil, errors.Wrap(err, "ItemByURL")
+	}
 
 	c, err := l.Container(containerName)
 	if err != nil {

@@ -1,12 +1,14 @@
 package azure
 
 import (
+	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"io"
 
-	az "github.com/Azure/azure-sdk-for-go/storage"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/streaming"
 )
 
 // constants related to multi-part uploads
@@ -68,33 +70,32 @@ func (c *container) multipartUpload(name string, r io.Reader, size int64) error 
 	}
 	var buf = make([]byte, chunkSize)
 
-	var blocks []az.Block
+	var blockIDs []string
 	var rawID uint64
-	blob := c.client.GetContainerReference(c.id).GetBlobReference(name)
+	bb := c.client.ServiceClient().NewContainerClient(c.id).NewBlockBlobClient(name)
 
 	// TODO: upload the parts in parallel
 	for {
 		n, err := r.Read(buf)
+		if n > 0 {
+			blockID := encodedBlockID(rawID)
+			chunk := buf[:n]
+
+			if _, err := bb.StageBlock(context.Background(), blockID, streaming.NopCloser(bytes.NewReader(chunk)), nil); err != nil {
+				return err
+			}
+
+			blockIDs = append(blockIDs, blockID)
+			rawID++
+		}
 		if err != nil {
 			if err == io.EOF {
 				break
 			}
 			return err
 		}
-
-		blockID := encodedBlockID(rawID)
-		chunk := buf[:n]
-
-		if err := blob.PutBlock(blockID, chunk, nil); err != nil {
-			return err
-		}
-
-		blocks = append(blocks, az.Block{
-			ID:     blockID,
-			Status: az.BlockStatusLatest,
-		})
-		rawID++
 	}
 
-	return blob.PutBlockList(blocks, nil)
+	_, err = bb.CommitBlockList(context.Background(), blockIDs, nil)
+	return err
 }

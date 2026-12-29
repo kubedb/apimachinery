@@ -1,18 +1,24 @@
 package azure
 
 import (
+	"context"
 	"errors"
 	"net/url"
 	"strings"
 	"time"
 
-	az "github.com/Azure/azure-sdk-for-go/storage"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/bloberror"
+	azcontainer "github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/container"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/service"
+
 	"gomodules.xyz/stow"
 )
 
 type location struct {
 	config stow.Config
-	client *az.BlobStorageClient
+	client *azblob.Client
 }
 
 func (l *location) Close() error {
@@ -20,18 +26,16 @@ func (l *location) Close() error {
 }
 
 func (l *location) CreateContainer(name string) (stow.Container, error) {
-	err := l.client.GetContainerReference(name).Create(&az.CreateContainerOptions{Access: az.ContainerAccessTypeBlob})
+	blobAccess := azcontainer.PublicAccessTypeBlob
+	_, err := l.client.CreateContainer(context.Background(), name, &azblob.CreateContainerOptions{Access: &blobAccess})
 	if err != nil {
-		if strings.Contains(err.Error(), "ErrorCode=ContainerAlreadyExists") {
+		if bloberror.HasCode(err, bloberror.ContainerAlreadyExists) {
 			return l.Container(name)
 		}
 		return nil, err
 	}
 	container := &container{
-		id: name,
-		properties: az.ContainerProperties{
-			LastModified: time.Now().Format(timeFormat),
-		},
+		id:     name,
 		client: l.client,
 	}
 	time.Sleep(time.Second * 3)
@@ -39,26 +43,28 @@ func (l *location) CreateContainer(name string) (stow.Container, error) {
 }
 
 func (l *location) Containers(prefix, cursor string, count int) ([]stow.Container, string, error) {
-	params := az.ListContainersParameters{
-		MaxResults: uint(count),
-		Prefix:     prefix,
+	opts := &service.ListContainersOptions{
+		MaxResults: maxResults(count),
+	}
+	if prefix != "" {
+		opts.Prefix = to.Ptr(prefix)
 	}
 	if cursor != stow.CursorStart {
-		params.Marker = cursor
+		opts.Marker = to.Ptr(cursor)
 	}
-	response, err := l.client.ListContainers(params)
+	// One page per call, the cursor is the service's NextMarker.
+	response, err := l.client.NewListContainersPager(opts).NextPage(context.Background())
 	if err != nil {
 		return nil, "", err
 	}
-	containers := make([]stow.Container, len(response.Containers))
-	for i, azureContainer := range response.Containers {
+	containers := make([]stow.Container, len(response.ContainerItems))
+	for i, azureContainer := range response.ContainerItems {
 		containers[i] = &container{
-			id:         azureContainer.Name,
-			properties: azureContainer.Properties,
-			client:     l.client,
+			id:     str(azureContainer.Name),
+			client: l.client,
 		}
 	}
-	return containers, response.NextMarker, nil
+	return containers, str(response.NextMarker), nil
 }
 
 func (l *location) Container(id string) (stow.Container, error) {
@@ -109,5 +115,6 @@ func (l *location) ItemByURL(url *url.URL) (stow.Item, error) {
 }
 
 func (l *location) RemoveContainer(id string) error {
-	return l.client.GetContainerReference(id).Delete(nil)
+	_, err := l.client.DeleteContainer(context.Background(), id, nil)
+	return err
 }

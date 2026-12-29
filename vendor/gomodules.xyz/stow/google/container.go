@@ -1,12 +1,15 @@
 package google
 
 import (
+	"context"
+	"encoding/base64"
 	"io"
-	"time"
 
+	"cloud.google.com/go/storage"
 	"github.com/pkg/errors"
+	"google.golang.org/api/iterator"
+
 	"gomodules.xyz/stow"
-	storage "google.golang.org/api/storage/v1"
 )
 
 type Container struct {
@@ -14,7 +17,7 @@ type Container struct {
 	name string
 
 	// Client is responsible for performing the requests.
-	client *storage.Service
+	client *storage.Client
 }
 
 // ID returns a string value which represents the name of the container.
@@ -27,103 +30,65 @@ func (c *Container) Name() string {
 	return c.name
 }
 
-func (c *Container) Bucket() (*storage.Bucket, error) {
-	return c.client.Buckets.Get(c.name).Do()
+// Bucket returns the attributes of the bucket behind the container.
+func (c *Container) Bucket() (*storage.BucketAttrs, error) {
+	return c.client.Bucket(c.name).Attrs(context.Background())
 }
 
 // Item returns a stow.Item instance of a container based on the
 // name of the container
 func (c *Container) Item(id string) (stow.Item, error) {
-	res, err := c.client.Objects.Get(c.name, id).Do()
+	res, err := c.client.Bucket(c.name).Object(id).Attrs(context.Background())
 	if err != nil {
 		return nil, stow.ErrNotFound
 	}
 
-	t, err := time.Parse(time.RFC3339, res.Updated)
-	if err != nil {
-		return nil, err
-	}
-
-	u, err := prepUrl(res.MediaLink)
-	if err != nil {
-		return nil, err
-	}
-
-	mdParsed, err := parseMetadata(res.Metadata)
-	if err != nil {
-		return nil, err
-	}
-
-	i := &Item{
-		name:         id,
-		container:    c,
-		client:       c.client,
-		size:         int64(res.Size),
-		etag:         res.Etag,
-		hash:         res.Md5Hash,
-		lastModified: t,
-		url:          u,
-		metadata:     mdParsed,
-		object:       res,
-	}
-
-	return i, nil
+	return c.newItem(id, res.Size, res)
 }
 
 func (c *Container) Browse(prefix string, delimiter string, cursor string, count int) (*stow.ItemPage, error) {
 	// List all objects in a bucket using pagination
-	call := c.client.Objects.List(c.name).Delimiter(delimiter).MaxResults(int64(count))
-
+	q := &storage.Query{Delimiter: delimiter}
 	if prefix != "" {
-		call.Prefix(prefix)
+		q.Prefix = prefix
 	}
+	it := c.client.Bucket(c.name).Objects(context.Background(), q)
 
-	if cursor != "" {
-		call = call.PageToken(cursor)
-	}
-
-	res, err := call.Do()
+	var objects []*storage.ObjectAttrs
+	next, err := iterator.NewPager(it, pageSize(count), cursor).NextPage(&objects)
 	if err != nil {
 		return nil, err
 	}
 
-	prefixes := make([]string, len(res.Prefixes))
-	for i, prefix := range res.Prefixes {
-		prefixes[i] = prefix
+	// A "directory" entry of a delimited listing comes back as an attrs with
+	// only Prefix set, it is not an item.
+	var prefixes []string
+	containerItems := make([]stow.Item, 0, len(objects))
+	for _, o := range objects {
+		if o.Prefix != "" {
+			prefixes = append(prefixes, o.Prefix)
+			continue
+		}
+		it, err := c.newItem(o.Name, o.Size, o)
+		if err != nil {
+			return nil, err
+		}
+		containerItems = append(containerItems, it)
+	}
+	if prefixes == nil {
+		prefixes = []string{}
 	}
 
-	containerItems := make([]stow.Item, len(res.Items))
-	for i, o := range res.Items {
-		t, err := time.Parse(time.RFC3339, o.Updated)
-		if err != nil {
-			return nil, err
-		}
+	return &stow.ItemPage{Prefixes: prefixes, Items: containerItems, Cursor: next}, nil
+}
 
-		u, err := prepUrl(o.MediaLink)
-		if err != nil {
-			return nil, err
-		}
-
-		mdParsed, err := parseMetadata(o.Metadata)
-		if err != nil {
-			return nil, err
-		}
-
-		containerItems[i] = &Item{
-			name:         o.Name,
-			container:    c,
-			client:       c.client,
-			size:         int64(o.Size),
-			etag:         o.Etag,
-			hash:         o.Md5Hash,
-			lastModified: t,
-			url:          u,
-			metadata:     mdParsed,
-			object:       o,
-		}
+// pageSize maps a count of zero or less to the service's default page size,
+// iterator.NewPager panics on it.
+func pageSize(count int) int {
+	if count <= 0 {
+		return 1000
 	}
-
-	return &stow.ItemPage{Prefixes: prefixes, Items: containerItems, Cursor: res.NextPageToken}, nil
+	return count
 }
 
 // Items retrieves a list of items that are prepended with
@@ -137,7 +102,7 @@ func (c *Container) Items(prefix, cursor string, count int) ([]stow.Item, string
 }
 
 func (c *Container) RemoveItem(id string) error {
-	return c.client.Objects.Delete(c.name, id).Do()
+	return c.client.Bucket(c.name).Object(id).Delete(context.Background())
 }
 
 // Put sends a request to upload content to the container. The arguments
@@ -149,44 +114,49 @@ func (c *Container) Put(name string, r io.Reader, size int64, metadata map[strin
 		return nil, err
 	}
 
-	object := &storage.Object{
-		Name:     name,
-		Metadata: mdPrepped,
+	// Close commits whatever has been written, so the only way to abandon a
+	// failed upload is to cancel the writer's context.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := c.client.Bucket(c.name).Object(name).NewWriter(ctx)
+	w.Metadata = mdPrepped
+	if _, err := io.Copy(w, r); err != nil {
+		cancel()
+		_ = w.Close()
+		return nil, err
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
 	}
 
-	res, err := c.client.Objects.Insert(c.name, object).Media(r).Do()
+	return c.newItem(name, size, w.Attrs())
+}
+
+// newItem turns object attributes into an item. size is passed separately
+// because Put has always reported the size the caller announced.
+func (c *Container) newItem(name string, size int64, o *storage.ObjectAttrs) (*Item, error) {
+	u, err := prepUrl(o.MediaLink)
 	if err != nil {
 		return nil, err
 	}
 
-	t, err := time.Parse(time.RFC3339, res.Updated)
+	mdParsed, err := parseMetadata(o.Metadata)
 	if err != nil {
 		return nil, err
 	}
 
-	u, err := prepUrl(res.MediaLink)
-	if err != nil {
-		return nil, err
-	}
-
-	mdParsed, err := parseMetadata(res.Metadata)
-	if err != nil {
-		return nil, err
-	}
-
-	newItem := &Item{
-		name:         name,
+	return &Item{
 		container:    c,
 		client:       c.client,
+		name:         name,
+		hash:         base64.StdEncoding.EncodeToString(o.MD5),
+		etag:         o.Etag,
 		size:         size,
-		etag:         res.Etag,
-		hash:         res.Md5Hash,
-		lastModified: t,
 		url:          u,
+		lastModified: o.Updated,
 		metadata:     mdParsed,
-		object:       res,
-	}
-	return newItem, nil
+		object:       o,
+	}, nil
 }
 
 func parseMetadata(metadataParsed map[string]string) (map[string]interface{}, error) {
@@ -210,11 +180,11 @@ func prepMetadata(metadataParsed map[string]interface{}) (map[string]string, err
 }
 
 func (c *Container) HasWriteAccess() error {
-	_, err := c.client.Buckets.TestIamPermissions(c.name, []string{
+	_, err := c.client.Bucket(c.name).IAM().TestPermissions(context.Background(), []string{
 		"storage.objects.create",
 		"storage.objects.delete",
 		"storage.objects.get",
 		"storage.objects.update",
-	}).Do()
+	})
 	return err
 }

@@ -4,14 +4,13 @@ package s3
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	s3cust "github.com/aws/aws-sdk-go-v2/service/s3/internal/customizations"
+	"github.com/aws/aws-sdk-go-v2/service/s3/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"github.com/aws/smithy-go/ptr"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"time"
 )
 
@@ -341,6 +340,35 @@ type CopyObjectInput struct {
 	// [Controlling ownership of objects and disabling ACLs]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html
 	ACL types.ObjectCannedACL
 
+	// Specifies whether you want to copy annotations from the source object or
+	// exclude them. If this header isn't specified, COPY is the default behavior.
+	//
+	// Valid Values: COPY | EXCLUDE
+	//
+	// You can specify this directive as either an HTTP header (
+	// x-amz-object-annotation-directive ) or as a query string parameter. Use the
+	// query string form when generating presigned URLs that need to control annotation
+	// copy behavior.
+	//
+	// When set to COPY , you must have s3:GetObjectAnnotation permission on the
+	// source object and s3:PutObjectAnnotation permission on the destination. Each
+	// annotation copied is billed as a separate PUT request. If annotations on the
+	// source are modified during the copy, Amazon S3 returns a retryable error.
+	//
+	// For directory buckets, annotations are not supported. Use EXCLUDE to copy
+	// objects to directory buckets without errors. If you specify COPY for a
+	// directory bucket, the request returns HTTP 501 (Not Implemented).
+	//
+	// When you copy objects using multipart upload (for example, when the Amazon Web
+	// Services CLI or Amazon Web Services SDKs use Transfer Manager for objects larger
+	// than approximately 8 MB), annotations are not copied by default. To include
+	// annotations, specify --copy-props default in the Amazon Web Services CLI or the
+	// equivalent SDK configuration. With this opt-in, the SDK reads source
+	// annotations, completes the multipart upload, and then writes each annotation to
+	// the destination. Between the upload completion and the last annotation write,
+	// the destination object exists without all its annotations.
+	AnnotationDirective types.AnnotationDirective
+
 	// Specifies whether Amazon S3 should use an S3 Bucket Key for object encryption
 	// with server-side encryption using Key Management Service (KMS) keys (SSE-KMS).
 	// If a target object uses SSE-KMS, you can enable an S3 Bucket Key for the object.
@@ -568,6 +596,24 @@ type CopyObjectInput struct {
 	// [Amazon S3 condition key examples]: https://docs.aws.amazon.com/AmazonS3/latest/dev/amazon-s3-policy-keys.html
 	MetadataDirective types.MetadataDirective
 
+	// The event hold status to apply to the object copy. Set to ON to enable or OFF
+	// to disable.
+	//
+	// This functionality is not supported for directory buckets.
+	ObjectLockEventHold types.ObjectLockEventHold
+
+	// The event hold duration in days to apply to the object copy. You cannot specify
+	// a duration in both days and years.
+	//
+	// This functionality is not supported for directory buckets.
+	ObjectLockEventHoldDurationDays *int32
+
+	// The event hold duration in years to apply to the object copy. You cannot
+	// specify a duration in both days and years.
+	//
+	// This functionality is not supported for directory buckets.
+	ObjectLockEventHoldDurationYears *int32
+
 	// Specifies whether you want to apply a legal hold to the object copy.
 	//
 	// This functionality is not supported for directory buckets.
@@ -736,10 +782,14 @@ type CopyObjectInput struct {
 	// [Amazon Web Services managed key]: https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html#aws-managed-cmk
 	ServerSideEncryption types.ServerSideEncryption
 
-	// If the x-amz-storage-class header is not used, the copied object will be stored
-	// in the STANDARD Storage Class by default. The STANDARD storage class provides
-	// high durability and high availability. Depending on performance needs, you can
-	// specify a different Storage Class.
+	// If you don't specify a storage class, the copied object is stored in the
+	// destination bucket's default storage class, which is STANDARD unless you set a
+	// different default. The copy uses the destination bucket's default storage class
+	// and does not inherit the storage class of the source object. For more
+	// information, see [Setting the default storage class for a bucket]in the Amazon S3 User Guide. A storage class that you specify
+	// on the request takes precedence over the bucket default. The STANDARD storage
+	// class provides high durability and high availability. Depending on performance
+	// needs, you can specify a different Storage Class.
 	//
 	//   - Directory buckets - Directory buckets only support EXPRESS_ONEZONE (the S3
 	//   Express One Zone storage class) in Availability Zones and ONEZONE_IA (the S3
@@ -765,6 +815,7 @@ type CopyObjectInput struct {
 	//
 	// [Storage Classes]: https://docs.aws.amazon.com/AmazonS3/latest/dev/storage-class-intro.html
 	// [RestoreObject]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_RestoreObject.html
+	// [Setting the default storage class for a bucket]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-default-storage-class.html
 	// [Copying Objects]: https://docs.aws.amazon.com/AmazonS3/latest/dev/CopyingObjectsExamples.html
 	// [S3 Intelligent-Tiering access tier]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/intelligent-tiering-overview.html#intel-tiering-tier-definition
 	StorageClass types.StorageClass
@@ -868,6 +919,152 @@ type CopyObjectInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CopyObjectInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CopyObjectRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CopyObjectInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ACL != "" {
+		s.WriteString(schemas.CopyObjectRequest_ACL, string(v.ACL))
+	}
+	if v.AnnotationDirective != "" {
+		s.WriteString(schemas.CopyObjectRequest_AnnotationDirective, string(v.AnnotationDirective))
+	}
+	if v.BucketKeyEnabled != nil {
+		s.WriteBool(schemas.CopyObjectRequest_BucketKeyEnabled, *v.BucketKeyEnabled)
+	}
+	if v.CacheControl != nil {
+		s.WriteString(schemas.CopyObjectRequest_CacheControl, *v.CacheControl)
+	}
+	if v.ChecksumAlgorithm != "" {
+		s.WriteString(schemas.CopyObjectRequest_ChecksumAlgorithm, string(v.ChecksumAlgorithm))
+	}
+	if v.ContentDisposition != nil {
+		s.WriteString(schemas.CopyObjectRequest_ContentDisposition, *v.ContentDisposition)
+	}
+	if v.ContentEncoding != nil {
+		s.WriteString(schemas.CopyObjectRequest_ContentEncoding, *v.ContentEncoding)
+	}
+	if v.ContentLanguage != nil {
+		s.WriteString(schemas.CopyObjectRequest_ContentLanguage, *v.ContentLanguage)
+	}
+	if v.ContentType != nil {
+		s.WriteString(schemas.CopyObjectRequest_ContentType, *v.ContentType)
+	}
+	if v.CopySource != nil {
+		s.WriteString(schemas.CopyObjectRequest_CopySource, *v.CopySource)
+	}
+	if v.CopySourceIfMatch != nil {
+		s.WriteString(schemas.CopyObjectRequest_CopySourceIfMatch, *v.CopySourceIfMatch)
+	}
+	if v.CopySourceIfModifiedSince != nil {
+		s.WriteTime(schemas.CopyObjectRequest_CopySourceIfModifiedSince, *v.CopySourceIfModifiedSince)
+	}
+	if v.CopySourceIfNoneMatch != nil {
+		s.WriteString(schemas.CopyObjectRequest_CopySourceIfNoneMatch, *v.CopySourceIfNoneMatch)
+	}
+	if v.CopySourceIfUnmodifiedSince != nil {
+		s.WriteTime(schemas.CopyObjectRequest_CopySourceIfUnmodifiedSince, *v.CopySourceIfUnmodifiedSince)
+	}
+	if v.CopySourceSSECustomerAlgorithm != nil {
+		s.WriteString(schemas.CopyObjectRequest_CopySourceSSECustomerAlgorithm, *v.CopySourceSSECustomerAlgorithm)
+	}
+	if v.CopySourceSSECustomerKey != nil {
+		s.WriteString(schemas.CopyObjectRequest_CopySourceSSECustomerKey, *v.CopySourceSSECustomerKey)
+	}
+	if v.CopySourceSSECustomerKeyMD5 != nil {
+		s.WriteString(schemas.CopyObjectRequest_CopySourceSSECustomerKeyMD5, *v.CopySourceSSECustomerKeyMD5)
+	}
+	if v.ExpectedBucketOwner != nil {
+		s.WriteString(schemas.CopyObjectRequest_ExpectedBucketOwner, *v.ExpectedBucketOwner)
+	}
+	if v.ExpectedSourceBucketOwner != nil {
+		s.WriteString(schemas.CopyObjectRequest_ExpectedSourceBucketOwner, *v.ExpectedSourceBucketOwner)
+	}
+	if v.Expires != nil {
+		s.WriteTime(schemas.CopyObjectRequest_Expires, *v.Expires)
+	}
+	if v.GrantFullControl != nil {
+		s.WriteString(schemas.CopyObjectRequest_GrantFullControl, *v.GrantFullControl)
+	}
+	if v.GrantRead != nil {
+		s.WriteString(schemas.CopyObjectRequest_GrantRead, *v.GrantRead)
+	}
+	if v.GrantReadACP != nil {
+		s.WriteString(schemas.CopyObjectRequest_GrantReadACP, *v.GrantReadACP)
+	}
+	if v.GrantWriteACP != nil {
+		s.WriteString(schemas.CopyObjectRequest_GrantWriteACP, *v.GrantWriteACP)
+	}
+	if v.IfMatch != nil {
+		s.WriteString(schemas.CopyObjectRequest_IfMatch, *v.IfMatch)
+	}
+	if v.IfNoneMatch != nil {
+		s.WriteString(schemas.CopyObjectRequest_IfNoneMatch, *v.IfNoneMatch)
+	}
+	if v.Key != nil {
+		s.WriteString(schemas.CopyObjectRequest_Key, *v.Key)
+	}
+	if v.Metadata != nil {
+		serializeMetadata(s, schemas.CopyObjectRequest_Metadata, v.Metadata)
+	}
+	if v.MetadataDirective != "" {
+		s.WriteString(schemas.CopyObjectRequest_MetadataDirective, string(v.MetadataDirective))
+	}
+	if v.ObjectLockEventHold != "" {
+		s.WriteString(schemas.CopyObjectRequest_ObjectLockEventHold, string(v.ObjectLockEventHold))
+	}
+	if v.ObjectLockEventHoldDurationDays != nil {
+		s.WriteInt32(schemas.CopyObjectRequest_ObjectLockEventHoldDurationDays, *v.ObjectLockEventHoldDurationDays)
+	}
+	if v.ObjectLockEventHoldDurationYears != nil {
+		s.WriteInt32(schemas.CopyObjectRequest_ObjectLockEventHoldDurationYears, *v.ObjectLockEventHoldDurationYears)
+	}
+	if v.ObjectLockLegalHoldStatus != "" {
+		s.WriteString(schemas.CopyObjectRequest_ObjectLockLegalHoldStatus, string(v.ObjectLockLegalHoldStatus))
+	}
+	if v.ObjectLockMode != "" {
+		s.WriteString(schemas.CopyObjectRequest_ObjectLockMode, string(v.ObjectLockMode))
+	}
+	if v.ObjectLockRetainUntilDate != nil {
+		s.WriteTime(schemas.CopyObjectRequest_ObjectLockRetainUntilDate, *v.ObjectLockRetainUntilDate)
+	}
+	if v.RequestPayer != "" {
+		s.WriteString(schemas.CopyObjectRequest_RequestPayer, string(v.RequestPayer))
+	}
+	if v.SSECustomerAlgorithm != nil {
+		s.WriteString(schemas.CopyObjectRequest_SSECustomerAlgorithm, *v.SSECustomerAlgorithm)
+	}
+	if v.SSECustomerKey != nil {
+		s.WriteString(schemas.CopyObjectRequest_SSECustomerKey, *v.SSECustomerKey)
+	}
+	if v.SSECustomerKeyMD5 != nil {
+		s.WriteString(schemas.CopyObjectRequest_SSECustomerKeyMD5, *v.SSECustomerKeyMD5)
+	}
+	if v.SSEKMSEncryptionContext != nil {
+		s.WriteString(schemas.CopyObjectRequest_SSEKMSEncryptionContext, *v.SSEKMSEncryptionContext)
+	}
+	if v.SSEKMSKeyId != nil {
+		s.WriteString(schemas.CopyObjectRequest_SSEKMSKeyId, *v.SSEKMSKeyId)
+	}
+	if v.ServerSideEncryption != "" {
+		s.WriteString(schemas.CopyObjectRequest_ServerSideEncryption, string(v.ServerSideEncryption))
+	}
+	if v.StorageClass != "" {
+		s.WriteString(schemas.CopyObjectRequest_StorageClass, string(v.StorageClass))
+	}
+	if v.Tagging != nil {
+		s.WriteString(schemas.CopyObjectRequest_Tagging, *v.Tagging)
+	}
+	if v.TaggingDirective != "" {
+		s.WriteString(schemas.CopyObjectRequest_TaggingDirective, string(v.TaggingDirective))
+	}
+	if v.WebsiteRedirectLocation != nil {
+		s.WriteString(schemas.CopyObjectRequest_WebsiteRedirectLocation, *v.WebsiteRedirectLocation)
+	}
+}
 func (in *CopyObjectInput) bindEndpointParams(p *EndpointParameters) {
 
 	p.Bucket = in.Bucket
@@ -947,68 +1144,115 @@ type CopyObjectOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CopyObjectOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CopyObjectOutput)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CopyObjectOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BucketKeyEnabled != nil {
+		s.WriteBool(schemas.CopyObjectOutput_BucketKeyEnabled, *v.BucketKeyEnabled)
+	}
+	if v.CopyObjectResult != nil {
+		s.WriteStruct(schemas.CopyObjectOutput_CopyObjectResult)
+		v.CopyObjectResult.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.CopySourceVersionId != nil {
+		s.WriteString(schemas.CopyObjectOutput_CopySourceVersionId, *v.CopySourceVersionId)
+	}
+	if v.Expiration != nil {
+		s.WriteString(schemas.CopyObjectOutput_Expiration, *v.Expiration)
+	}
+	if v.RequestCharged != "" {
+		s.WriteString(schemas.CopyObjectOutput_RequestCharged, string(v.RequestCharged))
+	}
+	if v.SSECustomerAlgorithm != nil {
+		s.WriteString(schemas.CopyObjectOutput_SSECustomerAlgorithm, *v.SSECustomerAlgorithm)
+	}
+	if v.SSECustomerKeyMD5 != nil {
+		s.WriteString(schemas.CopyObjectOutput_SSECustomerKeyMD5, *v.SSECustomerKeyMD5)
+	}
+	if v.SSEKMSEncryptionContext != nil {
+		s.WriteString(schemas.CopyObjectOutput_SSEKMSEncryptionContext, *v.SSEKMSEncryptionContext)
+	}
+	if v.SSEKMSKeyId != nil {
+		s.WriteString(schemas.CopyObjectOutput_SSEKMSKeyId, *v.SSEKMSKeyId)
+	}
+	if v.ServerSideEncryption != "" {
+		s.WriteString(schemas.CopyObjectOutput_ServerSideEncryption, string(v.ServerSideEncryption))
+	}
+	if v.VersionId != nil {
+		s.WriteString(schemas.CopyObjectOutput_VersionId, *v.VersionId)
+	}
+}
+func (v *CopyObjectOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CopyObjectOutput, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CopyObjectOutput_BucketKeyEnabled:
+			v.BucketKeyEnabled = new(bool)
+			return d.ReadBool(schemas.CopyObjectOutput_BucketKeyEnabled, v.BucketKeyEnabled)
+		case schemas.CopyObjectOutput_CopyObjectResult:
+			v.CopyObjectResult = &types.CopyObjectResult{}
+			return v.CopyObjectResult.Deserialize(d)
+		case schemas.CopyObjectOutput_CopySourceVersionId:
+			v.CopySourceVersionId = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_CopySourceVersionId, v.CopySourceVersionId)
+		case schemas.CopyObjectOutput_Expiration:
+			v.Expiration = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_Expiration, v.Expiration)
+		case schemas.CopyObjectOutput_RequestCharged:
+			var ev string
+			if err := d.ReadString(schemas.CopyObjectOutput_RequestCharged, &ev); err != nil {
+				return err
+			}
+			v.RequestCharged = types.RequestCharged(ev)
+			return nil
+		case schemas.CopyObjectOutput_SSECustomerAlgorithm:
+			v.SSECustomerAlgorithm = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_SSECustomerAlgorithm, v.SSECustomerAlgorithm)
+		case schemas.CopyObjectOutput_SSECustomerKeyMD5:
+			v.SSECustomerKeyMD5 = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_SSECustomerKeyMD5, v.SSECustomerKeyMD5)
+		case schemas.CopyObjectOutput_SSEKMSEncryptionContext:
+			v.SSEKMSEncryptionContext = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_SSEKMSEncryptionContext, v.SSEKMSEncryptionContext)
+		case schemas.CopyObjectOutput_SSEKMSKeyId:
+			v.SSEKMSKeyId = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_SSEKMSKeyId, v.SSEKMSKeyId)
+		case schemas.CopyObjectOutput_ServerSideEncryption:
+			var ev string
+			if err := d.ReadString(schemas.CopyObjectOutput_ServerSideEncryption, &ev); err != nil {
+				return err
+			}
+			v.ServerSideEncryption = types.ServerSideEncryption(ev)
+			return nil
+		case schemas.CopyObjectOutput_VersionId:
+			v.VersionId = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_VersionId, v.VersionId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCopyObjectMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CopyObject, schemas.CopyObjectRequest, schemas.CopyObjectOutput)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsRestxml_serializeOpCopyObject{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CopyObject, schemas.CopyObjectRequest, schemas.CopyObjectOutput), output: &CopyObjectOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsRestxml_deserializeOpCopyObject{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "CopyObject"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options, c); err != nil {
-		return err
-	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addSpanRetryLoop(stack, options); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
 	if err = addPutBucketContextMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
 		return err
 	}
 	if err = addIsExpressUserAgent(stack); err != nil {
@@ -1020,13 +1264,7 @@ func (c *Client) addOperationCopyObjectMiddlewares(stack *middleware.Stack, opti
 	if err = addOpCopyObjectValidationMiddleware(stack); err != nil {
 		return err
 	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opCopyObject(options.Region), middleware.Before); err != nil {
-		return err
-	}
 	if err = addMetadataRetrieverMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addCopyObjectUpdateEndpoint(stack, options); err != nil {
@@ -1044,6 +1282,9 @@ func (c *Client) addOperationCopyObjectMiddlewares(stack *middleware.Stack, opti
 	if err = s3cust.HandleResponseErrorWith200Status(stack); err != nil {
 		return err
 	}
+	if err = s3cust.HandleErrorResponseWithoutCode(stack); err != nil {
+		return err
+	}
 	if err = addRequestResponseLogging(stack, options); err != nil {
 		return err
 	}
@@ -1051,12 +1292,6 @@ func (c *Client) addOperationCopyObjectMiddlewares(stack *middleware.Stack, opti
 		return err
 	}
 	if err = addSerializeImmutableHostnameBucketMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addInterceptBeforeRetryLoop(stack, options); err != nil {
-		return err
-	}
-	if err = addInterceptAttempt(stack, options); err != nil {
 		return err
 	}
 	if err = addInterceptors(stack, options); err != nil {
@@ -1070,14 +1305,6 @@ func (v *CopyObjectInput) bucket() (string, bool) {
 		return "", false
 	}
 	return *v.Bucket, true
-}
-
-func newServiceMetadataMiddleware_opCopyObject(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "CopyObject",
-	}
 }
 
 // getCopyObjectBucketMember returns a pointer to string denoting a provided
