@@ -696,6 +696,9 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServer":                                   schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServer(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerApp":                                schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerApp(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerAvailabilityGroupSpec":              schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerAvailabilityGroupSpec(ref),
+		"kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerDCDRSpec":                           schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerDCDRSpec(ref),
+		"kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerDCStatus":                           schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerDCStatus(ref),
+		"kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerDisasterRecoveryStatus":             schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerDisasterRecoveryStatus(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerDistributedAGRemoteSpec":            schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerDistributedAGRemoteSpec(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerDistributedAGSelfSpec":              schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerDistributedAGSelfSpec(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerDistributedAGSpec":                  schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerDistributedAGSpec(ref),
@@ -40141,6 +40144,196 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerAvailabilityGroupSpec(r
 	}
 }
 
+func schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerDCDRSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "MSSQLServerDCDRSpec holds the DC-DR options of a distributed MSSQLServer.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"bestEffortCrossDCLagBytes": {
+						SchemaProps: spec.SchemaProps{
+							Description: "BestEffortCrossDCLagBytes is the largest cross data center lag, the log the active data center has not sent to a standby data center yet (log_send_queue_size of the distributed Availability Group), at which the standby data center counts as protecting the database, and at which it may take over in an unplanned failover without the dr.kubedb.com/accept-failover-data-loss annotation. A data center whose last lag is over the budget, or unknown, does not promote itself and the database stays down until a human accepts the loss. Unset means no budget: the data center named by the primary-DC Lease always takes over. 0 demands a fully caught up survivor.",
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerDCStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "MSSQLServerDCStatus is one data center's view inside a distributed MSSQLServer.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"clusterName": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ClusterName is the data center, named by its OCM managed cluster (the clusterName of its PlacementPolicy distributionRule).",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"role": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Role is Member.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"availabilityGroup": {
+						SchemaProps: spec.SchemaProps{
+							Description: "AvailabilityGroup is the Availability Group of this data center.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"primary": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Primary is the primary pod of this data center's Availability Group: the writable primary in the active data center, the forwarder of the distributed Availability Group in a standby data center.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"distributedAGRole": {
+						SchemaProps: spec.SchemaProps{
+							Description: "DistributedAGRole is the role of this data center's Availability Group in the distributed Availability Group: PRIMARY, SECONDARY, or empty when it has not joined.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"writable": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Writable is true when Primary was observed to be the primary of the distributed Availability Group, which is the only replica that accepts writes.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"writableObservedAt": {
+						SchemaProps: spec.SchemaProps{
+							Description: "WritableObservedAt is when Writable was last established by probing Primary.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"synchronizationState": {
+						SchemaProps: spec.SchemaProps{
+							Description: "SynchronizationState is the least synchronized state of this data center's databases in the distributed Availability Group, as the active data center sees it: SYNCHRONIZING, NOT SYNCHRONIZING, REVERTING, INITIALIZING, or None for the active data center.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"lagBytes": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LagBytes is how much log the active data center has not sent to this data center yet, summed over the databases (log_send_queue_size).",
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
+					"lagObservedAt": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LagObservedAt is when LagBytes was last measured.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"notReadyPods": {
+						SchemaProps: spec.SchemaProps{
+							Description: "NotReadyPods names the pods of this data center that do not answer or are not part of its Availability Group.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
+									},
+								},
+							},
+						},
+					},
+					"healthy": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Healthy is true when every pod of this data center answers and is part of its Availability Group.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+				},
+				Required: []string{"clusterName"},
+			},
+		},
+		Dependencies: []string{
+			"k8s.io/apimachinery/pkg/apis/meta/v1.Time"},
+	}
+}
+
+func schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerDisasterRecoveryStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "MSSQLServerDisasterRecoveryStatus reports the per data center DC-DR view of a distributed MSSQLServer.\n\nProtected reports whether a standby data center receives the distributed Availability Group within the lag budget, as of a fresh observation.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"activeDC": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ActiveDC is the data center that holds the primary-DC Lease and serves writes.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"phase": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Phase is the DC-DR phase.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"lastTransitionTime": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LastTransitionTime is when ActiveDC last changed.",
+							Ref:         ref("k8s.io/apimachinery/pkg/apis/meta/v1.Time"),
+						},
+					},
+					"protected": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Protected reports whether a data center other than the active one can take over within the lag budget, as of a fresh observation. nil means unknown, which must be treated as unprotected.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"protectionMessage": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ProtectionMessage explains the current value of Protected.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"dataCenters": {
+						SchemaProps: spec.SchemaProps{
+							Description: "DataCenters is the per data center view, one entry per Member data center.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerDCStatus"),
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		Dependencies: []string{
+			"k8s.io/apimachinery/pkg/apis/meta/v1.Time", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerDCStatus"},
+	}
+}
+
 func schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerDistributedAGRemoteSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -40379,6 +40572,19 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerSpec(ref common.Referen
 							Format:      "",
 						},
 					},
+					"disasterRecovery": {
+						SchemaProps: spec.SchemaProps{
+							Description: "DisasterRecovery holds the cross data center DR options (used with spec.distributed and the dr.kubedb.com/enabled annotation).",
+							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerDCDRSpec"),
+						},
+					},
+					"distributed": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Distributed, if set true, runs the database pods on the OCM managed (spoke) clusters listed in the PlacementPolicy referenced by spec.podTemplate.spec.podPlacementPolicy. The operator then ships the offshoot objects (RBAC, Secrets, Services, ServiceExports) to those clusters as ManifestWorks instead of creating them directly. With the dr.kubedb.com/enabled annotation, every data center runs its own Availability Group and a distributed Availability Group joins them.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
 					"halted": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Indicates that the database is halted and all offshoot Kubernetes resources except PVCs are deleted.",
@@ -40470,7 +40676,7 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerSpec(ref common.Referen
 			},
 		},
 		Dependencies: []string{
-			"k8s.io/api/core/v1.LocalObjectReference", "k8s.io/api/core/v1.PersistentVolumeClaimSpec", "kmodules.xyz/client-go/api/v1.HealthCheckSpec", "kmodules.xyz/monitoring-agent-api/api/v1.AgentSpec", "kmodules.xyz/offshoot-api/api/v2.PodTemplateSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.ArbiterSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.Archiver", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.AutoOpsSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.ConfigurationSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.InitSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerTLSConfig", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerTopology", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.NamedServiceTemplateSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.SecretReference"},
+			"k8s.io/api/core/v1.LocalObjectReference", "k8s.io/api/core/v1.PersistentVolumeClaimSpec", "kmodules.xyz/client-go/api/v1.HealthCheckSpec", "kmodules.xyz/monitoring-agent-api/api/v1.AgentSpec", "kmodules.xyz/offshoot-api/api/v2.PodTemplateSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.ArbiterSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.Archiver", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.AutoOpsSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.ConfigurationSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.InitSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerDCDRSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerTLSConfig", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerTopology", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.NamedServiceTemplateSpec", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.SecretReference"},
 	}
 }
 
@@ -40509,11 +40715,17 @@ func schema_apimachinery_apis_kubedb_v1alpha2_MSSQLServerStatus(ref common.Refer
 							},
 						},
 					},
+					"disasterRecovery": {
+						SchemaProps: spec.SchemaProps{
+							Description: "DisasterRecovery reports the cross data center (DC-DR) state of a distributed MSSQLServer.",
+							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerDisasterRecoveryStatus"),
+						},
+					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"kmodules.xyz/client-go/api/v1.Condition"},
+			"kmodules.xyz/client-go/api/v1.Condition", "kubedb.dev/apimachinery/apis/kubedb/v1alpha2.MSSQLServerDisasterRecoveryStatus"},
 	}
 }
 

@@ -118,6 +118,19 @@ type MSSQLServerSpec struct {
 	// +optional
 	DeletionPolicy DeletionPolicy `json:"deletionPolicy,omitempty"`
 
+	// DisasterRecovery holds the cross data center DR options (used with spec.distributed and the
+	// dr.kubedb.com/enabled annotation).
+	// +optional
+	DisasterRecovery *MSSQLServerDCDRSpec `json:"disasterRecovery,omitempty"`
+
+	// Distributed, if set true, runs the database pods on the OCM managed (spoke) clusters listed in
+	// the PlacementPolicy referenced by spec.podTemplate.spec.podPlacementPolicy. The operator then
+	// ships the offshoot objects (RBAC, Secrets, Services, ServiceExports) to those clusters as
+	// ManifestWorks instead of creating them directly. With the dr.kubedb.com/enabled annotation, every
+	// data center runs its own Availability Group and a distributed Availability Group joins them.
+	// +optional
+	Distributed bool `json:"distributed,omitempty"`
+
 	// Indicates that the database is halted and all offshoot Kubernetes resources except PVCs are deleted.
 	// +optional
 	Halted bool `json:"halted,omitempty"`
@@ -272,6 +285,9 @@ type MSSQLServerStatus struct {
 	// Conditions applied to the database, such as approval or denial.
 	// +optional
 	Conditions []kmapi.Condition `json:"conditions,omitempty"`
+	// DisasterRecovery reports the cross data center (DC-DR) state of a distributed MSSQLServer.
+	// +optional
+	DisasterRecovery *MSSQLServerDisasterRecoveryStatus `json:"disasterRecovery,omitempty"`
 }
 
 // MSSQLServerLeaderElectionConfig contains essential attributes of leader election.

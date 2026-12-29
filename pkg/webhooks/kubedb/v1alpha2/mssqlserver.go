@@ -119,6 +119,9 @@ func (w *MSSQLServerCustomWebhook) ValidateUpdate(ctx context.Context, old, newO
 	mssqllog.Info("validate update", "name", db.Name)
 
 	allErr := w.ValidateCreateOrUpdate(db)
+	if oldDB, ok := old.(*olddbapi.MSSQLServer); ok {
+		allErr = append(allErr, validateDCDRMSSQLServerUpdate(oldDB, db)...)
+	}
 	if len(allErr) == 0 {
 		return nil, nil
 	}
@@ -217,6 +220,12 @@ func (w *MSSQLServerCustomWebhook) ValidateCreateOrUpdate(db *olddbapi.MSSQLServ
 				db.Name,
 				"StorageType should be either durable or ephemeral"))
 		}
+	}
+
+	if err = w.validateDistributedMSSQLServer(context.TODO(), db); err != nil {
+		allErr = append(allErr, field.Invalid(field.NewPath("spec").Child("distributed"),
+			db.Name,
+			err.Error()))
 	}
 
 	if len(allErr) == 0 {
