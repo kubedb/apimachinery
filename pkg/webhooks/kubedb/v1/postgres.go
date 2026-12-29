@@ -29,12 +29,14 @@ import (
 	"github.com/Masterminds/semver/v3"
 	"github.com/pkg/errors"
 	"gomodules.xyz/pointer"
+	"k8s.io/apimachinery/pkg/api/equality"
 	kerr "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/mergepatch"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/utils/ptr"
+	kmapi "kmodules.xyz/client-go/api/v1"
 	core_util "kmodules.xyz/client-go/core/v1"
 	meta_util "kmodules.xyz/client-go/meta"
 	ofst "kmodules.xyz/offshoot-api/api/v1"
@@ -639,6 +641,13 @@ func (wh *PostgresCustomWebhook) validate(postgres *dbapi.Postgres) (admission.W
 	return nil, nil
 }
 
+func tlsCertificates(db *dbapi.Postgres) []kmapi.CertificateSpec {
+	if db.Spec.TLS == nil {
+		return nil
+	}
+	return db.Spec.TLS.Certificates
+}
+
 func (wh *PostgresCustomWebhook) ValidateCreate(ctx context.Context, obj runtime.Object) (admission.Warnings, error) {
 	if isDeletionInProgress(obj) {
 		return nil, nil
@@ -652,6 +661,9 @@ func (wh *PostgresCustomWebhook) ValidateCreate(ctx context.Context, obj runtime
 	}
 	pgLog.Info("validating", "name", postgres.GetName())
 	// Need a validation on readReplica Name, can't set arbiter as read replica name
+	if err := amv.ValidatePostgresGRPCCertificates(tlsCertificates(postgres)); err != nil {
+		return nil, err
+	}
 	return wh.validate(postgres)
 }
 
@@ -687,6 +699,12 @@ func (wh *PostgresCustomWebhook) ValidateUpdate(ctx context.Context, oldObj, new
 	}
 	if err := wh.validateUpdate(postgres, oldPostgres); err != nil {
 		return nil, fmt.Errorf("%v", err)
+	}
+	// Only a changed list is checked, so that objects accepted earlier stay editable.
+	if certs := tlsCertificates(postgres); !equality.Semantic.DeepEqual(certs, tlsCertificates(oldPostgres)) {
+		if err := amv.ValidatePostgresGRPCCertificates(certs); err != nil {
+			return nil, err
+		}
 	}
 	return wh.validate(postgres)
 }
