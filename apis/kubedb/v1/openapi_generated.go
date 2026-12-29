@@ -705,6 +705,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"kubedb.dev/apimachinery/apis/kubedb/v1.RedisSpec":                                           schema_apimachinery_apis_kubedb_v1_RedisSpec(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.RedisStatus":                                         schema_apimachinery_apis_kubedb_v1_RedisStatus(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.RemoteReplicaSpec":                                   schema_apimachinery_apis_kubedb_v1_RemoteReplicaSpec(ref),
+		"kubedb.dev/apimachinery/apis/kubedb/v1.RestoreScratch":                                      schema_apimachinery_apis_kubedb_v1_RestoreScratch(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.ScriptSourceSpec":                                    schema_apimachinery_apis_kubedb_v1_ScriptSourceSpec(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.SecretReference":                                     schema_apimachinery_apis_kubedb_v1_SecretReference(ref),
 		"kubedb.dev/apimachinery/apis/kubedb/v1.SemiSyncSpec":                                        schema_apimachinery_apis_kubedb_v1_SemiSyncSpec(ref),
@@ -33833,12 +33834,18 @@ func schema_apimachinery_apis_kubedb_v1_ArchiverRecovery(ref common.ReferenceCal
 							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1.ManifestOptions"),
 						},
 					},
+					"restoreScratch": {
+						SchemaProps: spec.SchemaProps{
+							Description: "RestoreScratch asks for a separate temporary volume that holds the backups of an incremental backup chain while they are combined. Only the combined data directory is written to the database volume, so that volume needs no extra room for the chain. When unset, the chain is restored on the database volume itself. Only PostgreSQL uses it, and only when the restore point is an incremental backup.",
+							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1.RestoreScratch"),
+						},
+					},
 				},
 				Required: []string{"recoveryTimestamp"},
 			},
 		},
 		Dependencies: []string{
-			"k8s.io/apimachinery/pkg/apis/meta/v1.Time", "kmodules.xyz/client-go/api/v1.ObjectReference", "kubedb.dev/apimachinery/apis/kubedb/v1.ManifestOptions"},
+			"k8s.io/apimachinery/pkg/apis/meta/v1.Time", "kmodules.xyz/client-go/api/v1.ObjectReference", "kubedb.dev/apimachinery/apis/kubedb/v1.ManifestOptions", "kubedb.dev/apimachinery/apis/kubedb/v1.RestoreScratch"},
 	}
 }
 
@@ -41102,6 +41109,50 @@ func schema_apimachinery_apis_kubedb_v1_RemoteReplicaSpec(ref common.ReferenceCa
 		},
 		Dependencies: []string{
 			"k8s.io/api/core/v1.ObjectReference"},
+	}
+}
+
+func schema_apimachinery_apis_kubedb_v1_RestoreScratch(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "RestoreScratch describes the temporary volume used to combine an incremental backup chain. The volume exists only while the restore runs.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"storageClassName": {
+						SchemaProps: spec.SchemaProps{
+							Description: "StorageClassName of the temporary volume. The cluster default is used when unset.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"size": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Size of the temporary volume. When unset, the sum of the sizes of the backups in the chain plus a safety margin is used.",
+							Ref:         ref("k8s.io/apimachinery/pkg/api/resource.Quantity"),
+						},
+					},
+					"accessModes": {
+						SchemaProps: spec.SchemaProps{
+							Description: "AccessModes of the temporary volume. Defaults to ReadWriteOnce.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
+										Enum:    []interface{}{"ReadOnlyMany", "ReadWriteMany", "ReadWriteOnce", "ReadWriteOncePod"},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		Dependencies: []string{
+			"k8s.io/apimachinery/pkg/api/resource.Quantity"},
 	}
 }
 

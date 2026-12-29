@@ -18,6 +18,7 @@ package v1
 
 import (
 	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kmapi "kmodules.xyz/client-go/api/v1"
 	appcat "kmodules.xyz/custom-resources/apis/appcatalog/v1alpha1"
@@ -328,6 +329,31 @@ type ArchiverRecovery struct {
 	// ManifestOptions provide options to select particular manifest object to restore
 	// +optional
 	ManifestOptions *ManifestOptions `json:"manifestOptions,omitempty"`
+
+	// RestoreScratch asks for a separate temporary volume that holds the backups of an
+	// incremental backup chain while they are combined. Only the combined data directory is
+	// written to the database volume, so that volume needs no extra room for the chain.
+	// When unset, the chain is restored on the database volume itself.
+	// Only PostgreSQL uses it, and only when the restore point is an incremental backup.
+	// +optional
+	RestoreScratch *RestoreScratch `json:"restoreScratch,omitempty"`
+}
+
+// RestoreScratch describes the temporary volume used to combine an incremental backup chain.
+// The volume exists only while the restore runs.
+type RestoreScratch struct {
+	// StorageClassName of the temporary volume. The cluster default is used when unset.
+	// +optional
+	StorageClassName *string `json:"storageClassName,omitempty"`
+
+	// Size of the temporary volume. When unset, the sum of the sizes of the backups in the
+	// chain plus a safety margin is used.
+	// +optional
+	Size *resource.Quantity `json:"size,omitempty"`
+
+	// AccessModes of the temporary volume. Defaults to ReadWriteOnce.
+	// +optional
+	AccessModes []core.PersistentVolumeAccessMode `json:"accessModes,omitempty"`
 }
 
 type ManifestOptions struct {

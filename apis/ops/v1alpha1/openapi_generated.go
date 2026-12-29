@@ -39395,6 +39395,12 @@ func schema_apimachinery_apis_ops_v1alpha1_MariaDBArchiverRestoreSpec(ref common
 							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1.ManifestOptions"),
 						},
 					},
+					"restoreScratch": {
+						SchemaProps: spec.SchemaProps{
+							Description: "RestoreScratch asks for a separate temporary volume that holds the backups of an incremental backup chain while they are combined. Only the combined data directory is written to the database volume, so that volume needs no extra room for the chain. When unset, the chain is restored on the database volume itself. Only PostgreSQL uses it, and only when the restore point is an incremental backup.",
+							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1.RestoreScratch"),
+						},
+					},
 					"retainPV": {
 						SchemaProps: spec.SchemaProps{
 							Description: "RetainPV decides whether the pre-restore data PersistentVolumes survive a *successful* restore. Either way they are forced to Retain for the duration, so a failure after the wipe can be undone.\n\nWhen true (the default), released volumes keep Retain and are named in an ArchiverRestoreManualCleanupRequired condition; deleting them stays an operator action. When false, they are deleted once the request succeeds.",
@@ -39407,7 +39413,7 @@ func schema_apimachinery_apis_ops_v1alpha1_MariaDBArchiverRestoreSpec(ref common
 			},
 		},
 		Dependencies: []string{
-			"k8s.io/apimachinery/pkg/apis/meta/v1.Time", "kmodules.xyz/client-go/api/v1.ObjectReference", "kubedb.dev/apimachinery/apis/kubedb/v1.ManifestOptions"},
+			"k8s.io/apimachinery/pkg/apis/meta/v1.Time", "kmodules.xyz/client-go/api/v1.ObjectReference", "kubedb.dev/apimachinery/apis/kubedb/v1.ManifestOptions", "kubedb.dev/apimachinery/apis/kubedb/v1.RestoreScratch"},
 	}
 }
 
@@ -41470,6 +41476,12 @@ func schema_apimachinery_apis_ops_v1alpha1_MySQLArchiverRestoreSpec(ref common.R
 							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1.ManifestOptions"),
 						},
 					},
+					"restoreScratch": {
+						SchemaProps: spec.SchemaProps{
+							Description: "RestoreScratch asks for a separate temporary volume that holds the backups of an incremental backup chain while they are combined. Only the combined data directory is written to the database volume, so that volume needs no extra room for the chain. When unset, the chain is restored on the database volume itself. Only PostgreSQL uses it, and only when the restore point is an incremental backup.",
+							Ref:         ref("kubedb.dev/apimachinery/apis/kubedb/v1.RestoreScratch"),
+						},
+					},
 					"retainPV": {
 						SchemaProps: spec.SchemaProps{
 							Description: "RetainPV decides whether the pre-restore data PersistentVolumes survive a *successful* restore. Either way they are forced to Retain for the duration, so a failure after the wipe can be undone.\n\nWhen true (the default), released volumes keep Retain and are named in an ArchiverRestoreManualCleanupRequired condition; deleting them stays an operator action. When false, they are deleted once the request succeeds.",
@@ -41482,7 +41494,7 @@ func schema_apimachinery_apis_ops_v1alpha1_MySQLArchiverRestoreSpec(ref common.R
 			},
 		},
 		Dependencies: []string{
-			"k8s.io/apimachinery/pkg/apis/meta/v1.Time", "kmodules.xyz/client-go/api/v1.ObjectReference", "kubedb.dev/apimachinery/apis/kubedb/v1.ManifestOptions"},
+			"k8s.io/apimachinery/pkg/apis/meta/v1.Time", "kmodules.xyz/client-go/api/v1.ObjectReference", "kubedb.dev/apimachinery/apis/kubedb/v1.ManifestOptions", "kubedb.dev/apimachinery/apis/kubedb/v1.RestoreScratch"},
 	}
 }
 
