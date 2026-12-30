@@ -2826,6 +2826,14 @@ const (
 	YugabyteDBPodInfoVolume    = "podinfo"
 	YugabyteDBPodInfoDir       = "/etc/podinfo"
 
+	// The yb-controller (ybc) sidecar of the tserver pods of an archived database, and the init
+	// container that copies its binary from the ybc image of the catalog.
+	YugabyteDBYBCContainerName     = "ybc"
+	YugabyteDBYBCInitContainerName = "ybc-init"
+	YugabyteDBYBCVolume            = "ybc-bin"
+	YugabyteDBYBCPortName          = "ybc"
+	YugabyteDBYBCPort              = 18018
+
 	// Keys of the config Secret rendered by the operator, and of the user supplied configuration.
 	YugabyteDBMasterFlagsTemplateKey  = "master.flags.tmpl"
 	YugabyteDBTServerFlagsTemplateKey = "tserver.flags.tmpl"
@@ -2894,6 +2902,10 @@ const (
 	YugabyteDBConditionPITRReady = "PITRReady"
 	// YugabyteDBConditionRewindInProgress is true on the database while a Rewind restores a snapshot schedule.
 	YugabyteDBConditionRewindInProgress = "RewindInProgress"
+	// YugabyteDBConditionArchiverReady is true while the YugabyteDBArchiver in spec.archiver backs the
+	// database up: the archiver exists, it is not paused, and the retention of every archived spec.pitr
+	// schedule outlasts two backup runs plus the backup timeout.
+	YugabyteDBConditionArchiverReady = "ArchiverReady"
 	// YugabyteDBConditionStorageMigrationInProgress is true on the database while a StorageMigration moves the pods to a new StorageClass.
 	YugabyteDBConditionStorageMigrationInProgress = "StorageMigrationInProgress"
 )
