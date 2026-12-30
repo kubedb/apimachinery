@@ -104,6 +104,12 @@ func (m *MilvusCustomWebhook) ValidateCreate(ctx context.Context, obj runtime.Ob
 
 	warnings, allErr := m.ValidateCreateOrUpdate(db)
 	allErr = append(allErr, milvusValidateWALOnCreate(db)...)
+	if db.IsDCDR() {
+		// ValidateCreateOrUpdate reports a version that cannot be read.
+		if v, err := m.milvusValidateVersion(db); err == nil {
+			allErr = append(allErr, milvusValidateDCDRVersionOnCreate(db, v)...)
+		}
+	}
 	if err := m.milvusValidateInternalMetaStorage(db); err != nil {
 		allErr = append(allErr, err)
 	}

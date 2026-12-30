@@ -31,6 +31,26 @@ import (
 // milvusDCDRMinVersion is the first Milvus release whose CDC supports switchover and force promote.
 var milvusDCDRMinVersion = utilversion.MustParseGeneric("2.6.16")
 
+// milvusDCDRMinNewVersion is the first Milvus release whose standby keeps a replicated transaction when
+// its commit cannot be written at once. Every 2.6 release and 3.0.0 to 3.0.3 lose that commit without an
+// error, and the standby refuses all writes after its next restart.
+var milvusDCDRMinNewVersion = utilversion.MustParseGeneric("3.0.4")
+
+// milvusValidateDCDRVersionOnCreate refuses a new DC-DR Milvus on a release that can lose replicated
+// commits. An existing one is left alone, so it can still be edited and updated.
+func milvusValidateDCDRVersionOnCreate(db *olddbapi.Milvus, milvusVersion *catalog.MilvusVersion) field.ErrorList {
+	if !db.IsDCDR() || milvusVersion == nil {
+		return nil
+	}
+	v, err := utilversion.ParseGeneric(milvusVersion.Spec.Version)
+	// milvusValidateDCDR reports a version that cannot be parsed or is older than milvusDCDRMinVersion.
+	if err != nil || v.LessThan(milvusDCDRMinVersion) || !v.LessThan(milvusDCDRMinNewVersion) {
+		return nil
+	}
+	return field.ErrorList{field.Invalid(field.NewPath("spec", "version"), db.Spec.Version,
+		fmt.Sprintf("a new DC-DR Milvus needs Milvus %s or later: older releases can lose replicated transactions in the standby data center", milvusDCDRMinNewVersion))}
+}
+
 func milvusValidateDCDR(db *olddbapi.Milvus, milvusVersion *catalog.MilvusVersion) field.ErrorList {
 	spec := field.NewPath("spec")
 	drPath := spec.Child("disasterRecovery")
