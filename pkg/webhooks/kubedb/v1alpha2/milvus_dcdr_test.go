@@ -48,6 +48,39 @@ func dcdrMilvus() *olddbapi.Milvus {
 	return db
 }
 
+func TestMilvusValidateDCDRVersionOnCreate(t *testing.T) {
+	tests := []struct {
+		version string
+		dcdr    bool
+		wantErr bool
+	}{
+		{"2.6.16", true, true},
+		{"2.6.27", true, true},
+		{"3.0.0", true, true},
+		{"3.0.3", true, true},
+		{"3.0.4", true, false},
+		{"3.0.7", true, false},
+		{"3.1.0", true, false},
+		{"2.6.11", true, false}, // milvusValidateDCDR refuses it
+		{"3.0.0", false, false},
+	}
+	for _, tt := range tests {
+		db := dcdrMilvus()
+		db.Spec.Distributed = tt.dcdr
+		v := &catalog.MilvusVersion{Spec: catalog.MilvusVersionSpec{Version: tt.version}}
+		if errs := milvusValidateDCDRVersionOnCreate(db, v); (len(errs) > 0) != tt.wantErr {
+			t.Errorf("version %s, DC-DR %v: wantErr=%v, got %v", tt.version, tt.dcdr, tt.wantErr, errs)
+		}
+		// An existing database must stay editable on the versions this one refuses for a new database.
+		if errs := milvusValidateDCDR(dcdrMilvus(), v); tt.wantErr && len(errs) > 0 {
+			t.Errorf("version %s: an existing DC-DR Milvus is refused: %v", tt.version, errs)
+		}
+	}
+	if errs := milvusValidateDCDRVersionOnCreate(dcdrMilvus(), nil); len(errs) > 0 {
+		t.Errorf("no version: %v", errs)
+	}
+}
+
 func TestMilvusValidateDCDR(t *testing.T) {
 	v := func(s string) *catalog.MilvusVersion {
 		return &catalog.MilvusVersion{Spec: catalog.MilvusVersionSpec{Version: s}}
