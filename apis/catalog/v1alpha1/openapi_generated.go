@@ -825,6 +825,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionList":                        schema_apimachinery_apis_catalog_v1alpha1_YugabyteDBVersionList(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionMemory":                      schema_apimachinery_apis_catalog_v1alpha1_YugabyteDBVersionMemory(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionSpec":                        schema_apimachinery_apis_catalog_v1alpha1_YugabyteDBVersionSpec(ref),
+		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionYBC":                         schema_apimachinery_apis_catalog_v1alpha1_YugabyteDBVersionYBC(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.ZooKeeperVersion":                             schema_apimachinery_apis_catalog_v1alpha1_ZooKeeperVersion(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.ZooKeeperVersionCoordinator":                  schema_apimachinery_apis_catalog_v1alpha1_ZooKeeperVersionCoordinator(ref),
 		"kubedb.dev/apimachinery/apis/catalog/v1alpha1.ZooKeeperVersionDatabase":                     schema_apimachinery_apis_catalog_v1alpha1_ZooKeeperVersionDatabase(ref),
@@ -43312,12 +43313,40 @@ func schema_apimachinery_apis_catalog_v1alpha1_YugabyteDBVersionSpec(ref common.
 							Ref:         ref("kubedb.dev/apimachinery/apis/catalog/v1alpha1.ArchiverSpec"),
 						},
 					},
+					"ybc": {
+						SchemaProps: spec.SchemaProps{
+							Description: "YBC is the image of the yb-controller (ybc). When the database has spec.archiver, an init container copies the static yb-controller-server binary from it into every tserver pod, and the binary runs there as a sidecar on the database image, next to yb-admin, ysqlsh and ysql_dump.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionYBC"),
+						},
+					},
 				},
 				Required: []string{"version", "db", "ysqlMajorVersion"},
 			},
 		},
 		Dependencies: []string{
-			"kubedb.dev/apimachinery/apis/catalog/v1alpha1.ArchiverSpec", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.ChartInfo", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.SecurityContext", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.UpdateConstraints", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionDatabase", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionFeatures", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionFlags", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionMemory"},
+			"kubedb.dev/apimachinery/apis/catalog/v1alpha1.ArchiverSpec", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.ChartInfo", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.SecurityContext", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.UpdateConstraints", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionDatabase", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionFeatures", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionFlags", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionMemory", "kubedb.dev/apimachinery/apis/catalog/v1alpha1.YugabyteDBVersionYBC"},
+	}
+}
+
+func schema_apimachinery_apis_catalog_v1alpha1_YugabyteDBVersionYBC(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "YugabyteDBVersionYBC is the yb-controller (ybc) image.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"image": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+				},
+				Required: []string{"image"},
+			},
+		},
 	}
 }
 

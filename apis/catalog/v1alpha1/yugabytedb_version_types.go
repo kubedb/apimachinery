@@ -98,6 +98,17 @@ type YugabyteDBVersionSpec struct {
 	// YugabyteDB object. YugabyteDB has no WAL, so walg is not used.
 	// +optional
 	Archiver ArchiverSpec `json:"archiver,omitempty"`
+
+	// YBC is the image of the yb-controller (ybc). When the database has spec.archiver, an init
+	// container copies the static yb-controller-server binary from it into every tserver pod, and the
+	// binary runs there as a sidecar on the database image, next to yb-admin, ysqlsh and ysql_dump.
+	// +optional
+	YBC YugabyteDBVersionYBC `json:"ybc,omitempty"`
+}
+
+// YugabyteDBVersionYBC is the yb-controller (ybc) image.
+type YugabyteDBVersionYBC struct {
+	Image string `json:"image"`
 }
 
 // YugabyteDBVersionDatabase is the YugabyteDB Database image

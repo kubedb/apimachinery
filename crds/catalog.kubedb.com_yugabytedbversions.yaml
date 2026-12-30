@@ -193,6 +193,13 @@ spec:
                 type: object
               version:
                 type: string
+              ybc:
+                properties:
+                  image:
+                    type: string
+                required:
+                - image
+                type: object
               ysqlMajorVersion:
                 format: int32
                 type: integer

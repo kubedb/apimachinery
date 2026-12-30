@@ -2826,6 +2826,14 @@ const (
 	YugabyteDBPodInfoVolume    = "podinfo"
 	YugabyteDBPodInfoDir       = "/etc/podinfo"
 
+	// The yb-controller (ybc) sidecar of the tserver pods of an archived database, and the init
+	// container that copies its binary from the ybc image of the catalog.
+	YugabyteDBYBCContainerName     = "ybc"
+	YugabyteDBYBCInitContainerName = "ybc-init"
+	YugabyteDBYBCVolume            = "ybc-bin"
+	YugabyteDBYBCPortName          = "ybc"
+	YugabyteDBYBCPort              = 18018
+
 	// Keys of the config Secret rendered by the operator, and of the user supplied configuration.
 	YugabyteDBMasterFlagsTemplateKey  = "master.flags.tmpl"
 	YugabyteDBTServerFlagsTemplateKey = "tserver.flags.tmpl"
