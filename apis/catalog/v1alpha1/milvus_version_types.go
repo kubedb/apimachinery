@@ -77,6 +77,34 @@ type MilvusVersionSpec struct {
 	// MilvusArchiver (base backup, point-in-time recovery, restore).
 	// +optional
 	Archiver ArchiverSpec `json:"archiver,omitempty"`
+
+	// Coordinator is the milvus-coordinator image of a DC-DR (spec.distributed) Milvus: its
+	// sidecar and the Job that wipes a data center before a rebuild. A Milvus that is not DC-DR
+	// does not use it.
+	// +optional
+	Coordinator MilvusVersionCoordinator `json:"coordinator,omitempty"`
+
+	// DCDR holds the other images a DC-DR (spec.distributed) Milvus uses. A Milvus that is not
+	// DC-DR does not use it.
+	// +optional
+	DCDR MilvusVersionDCDR `json:"dcDR,omitempty"`
+}
+
+// MilvusVersionCoordinator is the milvus-coordinator sidecar image.
+type MilvusVersionCoordinator struct {
+	Image string `json:"image"`
+}
+
+// MilvusVersionDCDR holds the images of the DC-DR rebuild Jobs.
+type MilvusVersionDCDR struct {
+	// Seed is the milvus-backup image that seeds a rebuilt data center from the primary.
+	// +optional
+	Seed MilvusVersionSeed `json:"seed,omitempty"`
+}
+
+// MilvusVersionSeed is the image of the DC-DR seed Jobs.
+type MilvusVersionSeed struct {
+	Image string `json:"image"`
 }
 
 // +k8s:deepcopy-gen=true

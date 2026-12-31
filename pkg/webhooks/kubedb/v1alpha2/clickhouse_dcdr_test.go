@@ -99,3 +99,26 @@ func TestValidateDistributedClickHouseNeedsDCDR(t *testing.T) {
 		t.Errorf("a non distributed ClickHouse is not checked: %v", err)
 	}
 }
+
+func TestValidateDCDRClickHouseKeeperPlacement(t *testing.T) {
+	policy := func(name string, dcs ...string) *psapi.PlacementPolicy {
+		pp := &psapi.PlacementPolicy{}
+		pp.Name = name
+		if len(dcs) > 0 {
+			pp.Spec.ClusterSpreadConstraint = &psapi.ClusterSpreadConstraint{}
+			for _, dc := range dcs {
+				pp.Spec.ClusterSpreadConstraint.DistributionRules = append(pp.Spec.ClusterSpreadConstraint.DistributionRules, psapi.DistributionRule{ClusterName: dc})
+			}
+		}
+		return pp
+	}
+	base := policy("ch", "spoke-1", "spoke-2")
+	for _, keeper := range []*psapi.PlacementPolicy{policy("node-only"), policy("both", "spoke-1", "spoke-2")} {
+		if err := validateDCDRClickHouseKeeperPlacement(base, keeper); err != nil {
+			t.Fatalf("%s: %v", keeper.Name, err)
+		}
+	}
+	if err := validateDCDRClickHouseKeeperPlacement(base, policy("one", "spoke-1")); err == nil {
+		t.Fatal("expected an error: spoke-2 is not placed")
+	}
+}
