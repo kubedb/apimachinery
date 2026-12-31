@@ -28,8 +28,27 @@ import (
 	utilversion "k8s.io/apimachinery/pkg/util/version"
 )
 
-// milvusDCDRMinVersion is the first Milvus release whose CDC supports switchover and force promote.
-var milvusDCDRMinVersion = utilversion.MustParseGeneric("2.6.16")
+var milvusDCDRMinVersion = utilversion.MustParseGeneric(olddbapi.MilvusDCDRMinVersion)
+
+// milvusDCDRMinNewVersion is the first Milvus release whose standby keeps a replicated transaction when
+// its commit cannot be written at once. Every 2.6 release and 3.0.0 to 3.0.3 lose that commit without an
+// error, and the standby refuses all writes after its next restart.
+var milvusDCDRMinNewVersion = utilversion.MustParseGeneric("3.0.4")
+
+// milvusValidateDCDRVersionOnCreate refuses a new DC-DR Milvus on a release that can lose replicated
+// commits. An existing one is left alone, so it can still be edited and updated.
+func milvusValidateDCDRVersionOnCreate(db *olddbapi.Milvus, milvusVersion *catalog.MilvusVersion) field.ErrorList {
+	if !db.IsDCDR() || milvusVersion == nil {
+		return nil
+	}
+	v, err := utilversion.ParseGeneric(milvusVersion.Spec.Version)
+	// milvusValidateDCDR reports a version that cannot be parsed or is older than milvusDCDRMinVersion.
+	if err != nil || v.LessThan(milvusDCDRMinVersion) || !v.LessThan(milvusDCDRMinNewVersion) {
+		return nil
+	}
+	return field.ErrorList{field.Invalid(field.NewPath("spec", "version"), db.Spec.Version,
+		fmt.Sprintf("a new DC-DR Milvus needs Milvus %s or later: older releases can lose replicated transactions in the standby data center", milvusDCDRMinNewVersion))}
+}
 
 func milvusValidateDCDR(db *olddbapi.Milvus, milvusVersion *catalog.MilvusVersion) field.ErrorList {
 	spec := field.NewPath("spec")
@@ -79,8 +98,6 @@ func milvusValidateDCDR(db *olddbapi.Milvus, milvusVersion *catalog.MilvusVersio
 	}{
 		{db.Spec.Archiver != nil, spec.Child("archiver")},
 		{db.Spec.Init != nil && db.Spec.Init.Archiver != nil, spec.Child("init", "archiver")},
-		{db.Spec.Monitor != nil, spec.Child("monitor")},
-		{db.Spec.TLS != nil, spec.Child("tls")},
 		{db.Spec.Halted, spec.Child("halted")},
 		{olddbapi.IsVirtualAuthSecretReferred(db.Spec.AuthSecret), spec.Child("authSecret")},
 	}
@@ -88,6 +105,12 @@ func milvusValidateDCDR(db *olddbapi.Milvus, milvusVersion *catalog.MilvusVersio
 		if u.set {
 			errs = append(errs, field.Forbidden(u.path, "not supported for a DC-DR Milvus (spec.distributed)"))
 		}
+	}
+	if db.Spec.TLS.ExternalMode() == olddbapi.TLSModeMTLS {
+		// Milvus then asks for a client certificate on its REST port too, which milvus-backup cannot
+		// send: its restore fails, so an old primary could never be rebuilt after a failover.
+		errs = append(errs, field.Forbidden(spec.Child("tls", "external", "mode"),
+			"mTLS is not supported for a DC-DR Milvus: a data center could not be rebuilt after a failover; use TLS"))
 	}
 	if db.Spec.DisableSecurity {
 		errs = append(errs, field.Forbidden(spec.Child("disableSecurity"),
@@ -211,6 +234,30 @@ func milvusValidateDCDRImmutability(oldDB, db *olddbapi.Milvus) field.ErrorList 
 	if oldDB.Spec.PodTemplate != nil && db.Spec.PodTemplate != nil &&
 		!reflect.DeepEqual(oldDB.Spec.PodTemplate.Spec.PodPlacementPolicy, db.Spec.PodTemplate.Spec.PodPlacementPolicy) {
 		errs = append(errs, field.Forbidden(spec.Child("podTemplate", "spec", "podPlacementPolicy"), "the PlacementPolicy of a DC-DR Milvus cannot be changed"))
+	}
+	return append(errs, milvusValidateDCDRTLSImmutability(oldDB, db)...)
+}
+
+// milvusValidateDCDRTLSImmutability keeps the TLS protocol of a DC-DR Milvus fixed: the data
+// centers replicate to each other and cannot change it at the same moment.
+func milvusValidateDCDRTLSImmutability(oldDB, db *olddbapi.Milvus) field.ErrorList {
+	path := field.NewPath("spec", "tls")
+	o, n := oldDB.Spec.TLS, db.Spec.TLS
+	if o == nil && n == nil {
+		return nil
+	}
+	if o == nil || n == nil {
+		return field.ErrorList{field.Forbidden(path, "TLS of a DC-DR Milvus cannot be turned on or off after it is created")}
+	}
+	var errs field.ErrorList
+	if !reflect.DeepEqual(o.IssuerRef, n.IssuerRef) {
+		errs = append(errs, field.Forbidden(path.Child("issuerRef"), "the issuer of a DC-DR Milvus cannot be changed"))
+	}
+	if o.ExternalMode() != n.ExternalMode() {
+		errs = append(errs, field.Forbidden(path.Child("external", "mode"), "the TLS mode of a DC-DR Milvus cannot be changed"))
+	}
+	if o.InternalMode() != n.InternalMode() {
+		errs = append(errs, field.Forbidden(path.Child("internal", "mode"), "the TLS mode of a DC-DR Milvus cannot be changed"))
 	}
 	return errs
 }
