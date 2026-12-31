@@ -28,8 +28,7 @@ import (
 	utilversion "k8s.io/apimachinery/pkg/util/version"
 )
 
-// milvusDCDRMinVersion is the first Milvus release whose CDC supports switchover and force promote.
-var milvusDCDRMinVersion = utilversion.MustParseGeneric("2.6.16")
+var milvusDCDRMinVersion = utilversion.MustParseGeneric(olddbapi.MilvusDCDRMinVersion)
 
 // milvusDCDRMinNewVersion is the first Milvus release whose standby keeps a replicated transaction when
 // its commit cannot be written at once. Every 2.6 release and 3.0.0 to 3.0.3 lose that commit without an
@@ -107,7 +106,7 @@ func milvusValidateDCDR(db *olddbapi.Milvus, milvusVersion *catalog.MilvusVersio
 			errs = append(errs, field.Forbidden(u.path, "not supported for a DC-DR Milvus (spec.distributed)"))
 		}
 	}
-	if db.Spec.TLS != nil && dcdrTLSMode(db.Spec.TLS.External) == olddbapi.TLSModeMTLS {
+	if db.Spec.TLS.ExternalMode() == olddbapi.TLSModeMTLS {
 		// Milvus then asks for a client certificate on its REST port too, which milvus-backup cannot
 		// send: its restore fails, so an old primary could never be rebuilt after a failover.
 		errs = append(errs, field.Forbidden(spec.Child("tls", "external", "mode"),
@@ -254,18 +253,11 @@ func milvusValidateDCDRTLSImmutability(oldDB, db *olddbapi.Milvus) field.ErrorLi
 	if !reflect.DeepEqual(o.IssuerRef, n.IssuerRef) {
 		errs = append(errs, field.Forbidden(path.Child("issuerRef"), "the issuer of a DC-DR Milvus cannot be changed"))
 	}
-	if dcdrTLSMode(o.External) != dcdrTLSMode(n.External) {
+	if o.ExternalMode() != n.ExternalMode() {
 		errs = append(errs, field.Forbidden(path.Child("external", "mode"), "the TLS mode of a DC-DR Milvus cannot be changed"))
 	}
-	if dcdrTLSMode(o.Internal) != dcdrTLSMode(n.Internal) {
+	if o.InternalMode() != n.InternalMode() {
 		errs = append(errs, field.Forbidden(path.Child("internal", "mode"), "the TLS mode of a DC-DR Milvus cannot be changed"))
 	}
 	return errs
-}
-
-func dcdrTLSMode(p *olddbapi.ProtocolTLSConfig) olddbapi.TLSMode {
-	if p == nil || p.Mode == "" {
-		return olddbapi.TLSModeDisabled
-	}
-	return p.Mode
 }

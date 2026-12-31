@@ -117,23 +117,16 @@ func milvusDCDRTLSRefusal(db *olddbapi.Milvus, tls *MilvusTLSSpec) string {
 	}
 	if ref := tls.IssuerRef; ref != nil {
 		cur := db.Spec.TLS.IssuerRef
-		if cur == nil || cur.Name != ref.Name || cur.Kind != ref.Kind || ptr.Deref(cur.APIGroup, "") != ptr.Deref(ref.APIGroup, "") {
+		if cur == nil || !sameIssuer(cur.APIGroup, cur.Kind, cur.Name, ref.APIGroup, ref.Kind, ref.Name) {
 			return "ReconfigureTLS cannot change the issuer of a DC-DR Milvus: during the restarts the data centers " +
 				"would trust different certificate authorities and replication would stop"
 		}
 	}
-	if (tls.External != nil && tls.External.Mode != tlsMode(db.Spec.TLS.External)) ||
-		(tls.Internal != nil && tls.Internal.Mode != tlsMode(db.Spec.TLS.Internal)) {
+	if (tls.External != nil && tls.External.Mode != db.Spec.TLS.ExternalMode()) ||
+		(tls.Internal != nil && tls.Internal.Mode != db.Spec.TLS.InternalMode()) {
 		return "ReconfigureTLS cannot change the TLS mode of a DC-DR Milvus: " + both
 	}
 	return ""
-}
-
-func tlsMode(p *olddbapi.ProtocolTLSConfig) olddbapi.TLSMode {
-	if p == nil || p.Mode == "" {
-		return olddbapi.TLSModeDisabled
-	}
-	return p.Mode
 }
 
 // MilvusDCDRScaleTarget is one PetSet kind of a DC-DR Milvus and its replicas in every data center.
@@ -211,7 +204,7 @@ func MilvusDCDRScaleTargets(db *olddbapi.Milvus, hs *MilvusHorizontalScalingSpec
 	return out, nil
 }
 
-var milvusDCDRMinVersion = utilversion.MustParseGeneric("2.6.16")
+var milvusDCDRMinVersion = utilversion.MustParseGeneric(olddbapi.MilvusDCDRMinVersion)
 
 // MilvusDCDRUpdateVersionRefusal returns why a DC-DR Milvus cannot move from current to target, or
 // "". The same version is accepted: it finishes an update that stopped halfway.

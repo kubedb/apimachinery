@@ -42,9 +42,13 @@ const (
 	MilvusDCDRAcceptRebuildDataLossAnnotation  = "dr.kubedb.com/accept-rebuild-data-loss"
 	MilvusDCDRRebuildHoldAnnotation            = "dr.kubedb.com/rebuild-hold"
 	// MilvusDCDRSwitchoverMaxLagSecondsAnnotation is the largest lag, in seconds, the target of a
-	// switchover may have after the active data center is quiesced for the handoff to go ahead.
-	// Default 0.
+	// switchover may have for the active data center to be quiesced. Default: DCDRMaxFailoverLagSeconds.
+	// No write is lost whatever its value: the old primary demotes itself through its WAL.
 	MilvusDCDRSwitchoverMaxLagSecondsAnnotation = "dr.kubedb.com/switchover-max-lag-seconds"
+	// MilvusDCDRReseedAnnotation asks for a rebuild of the named standby data center from the active one,
+	// for a standby that cannot follow it any more. It is removed when the rebuild is done. ClickHouse,
+	// Elasticsearch and RabbitMQ use the same annotation.
+	MilvusDCDRReseedAnnotation = "dr.kubedb.com/reseed"
 	// MilvusDCDRStoppedDCAnnotation lists data centers whose Milvus PetSets the operator keeps at zero
 	// replicas (comma separated).
 	MilvusDCDRStoppedDCAnnotation = "dr.kubedb.com/stopped-dc"
@@ -52,6 +56,8 @@ const (
 	// so a seed runs before replication starts.
 	MilvusDCDRStoppedCDCAnnotation = "dr.kubedb.com/stopped-cdc"
 
+	// MilvusDCDRMinVersion is the first Milvus release whose CDC supports switchover and force promote.
+	MilvusDCDRMinVersion = "2.6.16"
 	// MilvusDCDRDMLChannelNum is rootCoord.dmlChannelNum of every data center.
 	MilvusDCDRDMLChannelNum = 16
 	// MilvusDCDRReplicationUser is the Milvus user CDC connects to the peer data centers with.
@@ -63,7 +69,8 @@ const (
 
 	// MilvusDCDRCDCContainerName is the CDC container of the per data center CDC pod.
 	MilvusDCDRCDCContainerName = "cdc"
-	// MilvusDCDRAgentContainerName is the fence agent sidecar of the per data center CDC pod.
+	// MilvusDCDRAgentContainerName is the container, and the role, of the fence agent pods of releases
+	// before the coordinator sidecar.
 	MilvusDCDRAgentContainerName = "dcdr-agent"
 	// MilvusDCDRCoordinatorContainerName is the coordinator sidecar of the mixcoord (Distributed)
 	// or standalone pods of a data center: it fences, promotes and measures lag in that data center.
@@ -87,6 +94,22 @@ const (
 // IsDCDR reports whether this Milvus is deployed for cross data center disaster recovery.
 func (m *Milvus) IsDCDR() bool {
 	return m.Spec.Distributed
+}
+
+// ExternalMode is the TLS mode of the client port, Disabled when it is not set.
+func (t *MilvusTLSConfig) ExternalMode() TLSMode {
+	if t == nil || t.External == nil || t.External.Mode == "" {
+		return TLSModeDisabled
+	}
+	return t.External.Mode
+}
+
+// InternalMode is the TLS mode between the Milvus components, Disabled when it is not set.
+func (t *MilvusTLSConfig) InternalMode() TLSMode {
+	if t == nil || t.Internal == nil || t.Internal.Mode == "" {
+		return TLSModeDisabled
+	}
+	return t.Internal.Mode
 }
 
 // DCDRDataCenter returns the storage spec of one data center, or nil.
