@@ -130,6 +130,14 @@ func (w *DB2CustomWebhook) ValidateDelete(ctx context.Context, obj runtime.Objec
 	}
 
 	db2log.Info("validate delete", "name", db.Name)
+
+	if db.Spec.DeletionPolicy == olddbapi.DeletionPolicyDoNotTerminate {
+		return nil, apierrors.NewInvalid(schema.GroupKind{Group: "kubedb.com", Kind: "DB2"}, db.Name, field.ErrorList{
+			field.Invalid(field.NewPath("spec").Child("deletionPolicy"),
+				db.Name,
+				"Can not delete as deletionPolicy is set to \"DoNotTerminate\""),
+		})
+	}
 	return nil, nil
 }
 
